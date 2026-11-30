@@ -7,7 +7,7 @@
             "sidebar": "dj-sidenav",
             "header": false,
             "sidebarOpen": true,
-            "tabTitle": "${title} · Northwind"
+            "tabTitle": "${title}"
         }
     }
 }
