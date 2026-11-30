@@ -338,7 +338,7 @@ the contents of the config database.
 You can specify the DASHJOIN_APPURL environment variable and have it point to your app repository.
 Upon startup, the system will perform a git clone if the model folder is empty or a git pull if the model has content already.
 Set DASHJOIN_GIT_PULL=false to disable the pull on startup (the initial clone is still performed).
-Note that you can specify credentials via the URL (http://user:password@domain.com/).
+For repositories that require credentials, use the DASHJOIN_GIT_USER and DASHJOIN_GIT_TOKEN environment variables (see below).
 Please refer to the [demo application](https://github.com/dashjoin/dashjoin-demo) for an example of how to run
 Dashjoin with the demo application installed.
 If the git operation fails (e.g. due to incorrect credentials or illegal filenames), the platform will log the error and resume the startup process.
@@ -346,21 +346,18 @@ If the git operation fails (e.g. due to incorrect credentials or illegal filenam
 #### Private GitHub Repositories
 
 If you would like to launch an App that is stored in a private GitHub repository, you can use
-a [personal access token](https://docs.github.com/en/authentication/keeping-your-account-and-data-secure/managing-your-personal-access-tokens). You can assign the right to clone the repository to the token and add it to the DASHJOIN_APPURL as follows:
-
-```
-https://user:token@github.com/org/project
-```
-
-Alternatively, you can keep the credentials out of the URL and specify them via the
-DASHJOIN_GIT_USER and DASHJOIN_GIT_TOKEN environment variables. If set, these take precedence over credentials in DASHJOIN_APPURL.
-Using these variables also avoids the token being stored in the .git/config file of the model folder.
+a [personal access token](https://docs.github.com/en/authentication/keeping-your-account-and-data-secure/managing-your-personal-access-tokens).
+Assign the right to clone the repository to the token and specify it via the
+DASHJOIN_GIT_USER and DASHJOIN_GIT_TOKEN environment variables:
 
 ```
 DASHJOIN_APPURL=https://github.com/org/project
 DASHJOIN_GIT_USER=user
 DASHJOIN_GIT_TOKEN=token
 ```
+
+Do not put credentials into DASHJOIN_APPURL itself: the URL is stored in the .git/config file
+of the model folder. The environment variables keep the token out of it.
 
 ### Manual App Installation
 
