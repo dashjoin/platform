@@ -50,6 +50,10 @@ public class MetadataTest {
     Assertions.assertEquals("string", Metadata.convert("TIME WITH TIME ZONE"));
     Assertions.assertEquals("datetime", Metadata.convert("TIMESTAMP WITH TIME ZONE"));
     Assertions.assertEquals("datetime", Metadata.convert("timestamp without time zone"));
+    Assertions.assertEquals("string", Metadata.convert("interval"));
+    Assertions.assertEquals("string", Metadata.convert("_interval"));
+    Assertions.assertEquals("string", Metadata.convert("INTERVAL DAY TO SECOND"));
+    Assertions.assertEquals("string", Metadata.convert("INTERVAL YEAR(2) TO MONTH"));
   }
 
   @Test

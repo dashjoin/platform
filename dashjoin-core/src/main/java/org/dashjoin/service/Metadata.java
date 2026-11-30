@@ -500,6 +500,10 @@ public class Metadata {
     if (typeName.startsWith("VARCHAR(") && typeName.endsWith(")"))
       return "string";
 
+    // Postgres "interval", H2 / Oracle "INTERVAL DAY TO SECOND", "INTERVAL YEAR(2) TO MONTH", ...
+    if (typeName.equals("INTERVAL") || typeName.startsWith("INTERVAL "))
+      return "string";
+
     logger.severe("Type unknown: " + typeName);
     return "string";
   }
