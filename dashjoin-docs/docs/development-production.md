@@ -434,14 +434,14 @@ The expression is run with admin credentials. Any errors are ignored and the res
 ## App Customization
 
 Assume you have two instances of an app running, but you would like
-to customize the theme color. One approach would be to fork the repository, change the setting there and
+to customize the app name shown in the toolbar. One approach would be to fork the repository, change the setting there and
 start the second instance using the new app URL. This works, but it is a bit cumbersome to handle subsequent
 changes in both repositories. For small changes, you can use the startup expression. The expression is called
 with the value of the DASHJOIN_ONSTART environment variable string: {"onStart": VALUE}.
-Let's assume, every instance gets the value of its theme color. We can use the start expression to set the color:
+Let's assume, every instance gets its app name. We can use the start expression to set the name:
 
 ```
-$update('config', 'dj-config', 'theme', {'map': {'palette.primary.main': onStart}})
+$update('config', 'dj-config', 'logo-text', {'string': onStart})
 ```
 
 If your app instances need to have different login configs, favicons, or other web assets such as logos, you

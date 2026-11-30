@@ -308,12 +308,12 @@ The system configuration page (/config/dj-config) allows defining some UI settin
 * homepage:	Application home page that is displayed when home is pressed and after login
 * on-login:	Expression to be evaluated upon login - it typically sets session variables via setVariable
 * sidenav-open:	Side navigation is open initially (changes applied after next login)
-* base-theme: base theme to use (one of "House", "Radiant", "B&W", "Nano", see https://marmelab.com/react-admin/AppTheme.html#built-in-themes)
-* dark-theme	: Theme settings (see https://marmelab.com/react-admin/AppTheme.html#writing-a-custom-theme) - example: to change the primary color to blue, set the key palette.primary.main to #0000FF
-* sidenav-width-px:	Width of the side navigation bar (changes applied after next login) - if the width is set to 0, the open / close button in the toolbar is also hidden
-* theme: Theme settings (see https://marmelab.com/react-admin/AppTheme.html#writing-a-custom-theme) - example: to change the primary color to blue, set the key palette.primary.main to #0000FF (note that the toolbar uses the secondary color)
-* allow-dark-mode: Show the dark mode icon in the toolbar
 * logo-url: URL of the logo to display in the toolbar
+* logo-text: App name to display in the toolbar (next to the logo-url image, or alone)
+* label-columns: Record label of tables without dj-label: the first of these columns the table has; empty: the ID
+
+Colors, fonts, the corner radius, the width of the side navigation, and dark mode support are not settings.
+They are defined in the app's `assets/theme.css` file.
 
 Note that these customizations can be overwritten or applied to roles also.
 If you'd like to change the homepage for role authenticated only, navigate to /config/dj-role/authenticated

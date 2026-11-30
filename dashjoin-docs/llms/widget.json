@@ -66,9 +66,9 @@
 		},
 		{
 			"title": "display widget showing a hyperlink",
-			"description": "absolute or relative links to another page in the app are specified without the 'slash hash' part of the URL - for instance, the href 'Info' or '/page/Info' links to the Info page",
+			"description": "links to another page in the app are app paths - for instance, the href '/page/Info' links to the Info page (classic '/#/page/Info' links still work)",
 			"code": {
-				"display": "{'href':'/#/page/Home', 'label':'Home'}",
+				"display": "{'href':'/page/Home', 'label':'Home'}",
 				"widget": "display"
 			}
 		},

@@ -49,7 +49,7 @@ installation available on the web.
 
 ```bash
 curl -X POST https://europe-west1-djfire-1946d.cloudfunctions.net/exportPdf --output cloudfunction.pdf -H "Content-Type:application/json" -d '{
-    "url": "https://demo.my.dashjoin.com/#/page/html-Dashboard2",
+    "url": "https://demo.my.dashjoin.com/page/Sales",
     "username": "...",
     "password": "...",
     "pdfOptions": {
@@ -107,7 +107,7 @@ In the "x-dashjoin" section, we specify that the function "add" is to be added t
 
 Once this file is saved, follow these steps:
 
-* Connect the template with the platform, by adding "url": "file:upload/openapi.yaml" to the "openapi" system configuration setting (/#/config/dj-config/openapi)
+* Connect the template with the platform, by adding "url": "file:upload/openapi.yaml" to the "openapi" system configuration setting (/config/dj-config/openapi)
 * Open the platform Swagger-UI (/swagger-ui/)
 * In the text field at the top, change "/openapi" to "/rest/manage/openapi"
 * Authorize using your credentials
@@ -173,7 +173,7 @@ The second use case highlights a scenario where we work in an API centric fashio
 of being generated from existing code.
 
 As an example, we will implement the Petstore example that is featured in the [Swagger Editor](https://editor.swagger.io/). Simply select "Save as YAML"
-and place the file in "upload/petstore.yaml". Then, change the openapi config (/#/config/dj-config/openapi) to "url": "file:upload/petstore.yaml".
+and place the file in "upload/petstore.yaml". Then, change the openapi config (/config/dj-config/openapi) to "url": "file:upload/petstore.yaml".
 
 #### Creating Tables
 

@@ -17,7 +17,7 @@ Dashjoin connects to these databases and maps the data using coordinates for eac
 
 These coordinates (DJ, DB, TABLE, PK) translate to RESTful URLs:
 
-* Visualizing a record: `https://dashjoin.host.name/#/DB/TABLE/PK`
+* Visualizing a record: `https://dashjoin.host.name/DB/TABLE/PK` (with composite keys: `/DB/TABLE/PK1/PK2`)
 * API access to the record: `https://dashjoin.host.name/rest/database/crud/DB/TABLE/PK`
 
 ### Tables and Columns

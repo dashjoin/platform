@@ -1,10 +1,10 @@
 # FAQ
 
-* **How can I edit a fullscreen page?** Usually, you toggle the edit mode via the widget in the toolbar. If you are viewing a page in full mode (under the URL /#/full/Pagename), this element in the toolbar is not available. Simply view the page in normal mode (under /#/page/Pagename), and enter edit mode there.
+* **How can I edit a page that hides the toolbar?** Usually, you toggle the edit mode via the pen icon in the toolbar. If a page hides the toolbar (via its `frame` setting, or under the classic URL /full/Pagename), press Alt + Shift + E (Option + Shift + E on a Mac) to enter edit mode. The shortcut works on every page for administrators.
 
 * **The [Dashjoin Demo Application](https://github.com/dashjoin/dashjoin-demo) contains some interesting examples. How can I apply them to my application?** You can either locate your application on the file system and copy an example page there or you can look at the page in order to see which settings to add in the layout editor dialogs (e.g. a JSONata expression).
 
-* **I have an object with special characters in the field names (e.g. a SQL query result). How can I access this field in JSONata?** In [JSONata](https://docs.jsonata.org/simple#navigating-json-objects), field names can be escaped using back-ticks (`). Click [here](https://demo.my.dashjoin.com/#/page/html) for a live example.
+* **I have an object with special characters in the field names (e.g. a SQL query result). How can I access this field in JSONata?** In [JSONata](https://docs.jsonata.org/simple#navigating-json-objects), field names can be escaped using back-ticks (`), for example: ``value.`ORDER ID` ``.
 
 * **How can I dynamically customize the forms in the edit, button and variable widgets?** In Dashjoin Studio, you have the option to compute the schema you would normally define statically in the layout via the schemaExpression widget field.
 
