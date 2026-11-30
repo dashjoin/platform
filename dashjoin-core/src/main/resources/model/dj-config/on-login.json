@@ -3,5 +3,5 @@
 	"description": "Expression to be evaluated upon login",
 	"category": "ui",
 	"type": "string",
-    "string": "(\n  $upsert(\"config\", \"user\", {\"ID\":email, \"name\":user, \"firstlogin\":$now(), \"lastlogin\":$now()});\n  /* example for denying login with $error */\n  /* email != \"admin@localhost\" ? $error(\"Only user 'admin' allowed\") */\n)\n"
+    "string": "(\n  $id := email ? email : user & \"@localhost\";\n  $old := $try(function() { $read(\"config\", \"user\", $id) });\n  $upsert(\"config\", \"user\", $merge([\n    {\"ID\":$id, \"name\":user, \"lastlogin\":$now()},\n    $old.firstlogin ? {} : {\"firstlogin\":$now()}\n  ]));\n  /* example for denying login with $error */\n  /* email != \"admin@localhost\" ? $error(\"Only user 'admin' allowed\") */\n)\n"
 }
