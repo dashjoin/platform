@@ -6,47 +6,43 @@
 
 * **I have an object with special characters in the field names (e.g. a SQL query result). How can I access this field in JSONata?** In [JSONata](https://docs.jsonata.org/simple#navigating-json-objects), field names can be escaped using back-ticks (`), for example: ``value.`ORDER ID` ``.
 
-* **How can I dynamically customize the forms in the edit, button and variable widgets?** In Dashjoin Studio, you have the option to compute the schema you would normally define statically in the layout via the schemaExpression widget field.
+* **How can I dynamically customize the forms in the button and variable widgets?** In Dashjoin Studio, you have the option to compute the schema you would normally define statically in the layout via the schemaExpression widget field.
 
-* **Can I show a form field conditionally?** Yes, using the schemaExpression mechanism described above, you can create a schema that contains the switch and case keywords as follows:
+* **Can I show a form field conditionally?** Yes, using the oneOf keyword of JSON Schema. Each branch names its value of a discriminator field with const.
+The form shows the discriminator as a select over the branches, and the fields of the branch that matches the selected value:
 
-```
+```json
 {
     "widget": "button",
-    "print": "form",
-    "schemaExpression": "{'switch':'type', 'properties': {'type': {'widget': 'select', 'options':'[\"circle\"]'}, 'radius': {'case': 'circle'}}}"
-}
-```
-
-For readability, here is the pretty-printed version of the schemaExpression:
-
-```
-{
-  "switch": "type",
-  "properties": {
-    "type": {
-      "widget": "select",
-      "options": "[\"circle\"]"
-    },
-    "radius": {
-      "case": "circle"
+    "onClick": "form",
+    "schema": {
+        "type": "object",
+        "properties": {
+            "type": { "type": "string" }
+        },
+        "oneOf": [
+            { "title": "Circle", "properties": { "type": { "const": "circle" }, "radius": { "type": "number" } } },
+            { "title": "Square", "properties": { "type": { "const": "square" }, "side": { "type": "number" } } }
+        ]
     }
-  }
 }
 ```
 
-* **How can I use values from the database in the edit, button and variable widgets?** This can be achieved by specifying an expression to compute the options array. The expression can evaluate to a simple array, or an array of objects containing the value (option value in the form) and name (UI option name) keys. 
+Only the fields of the selected branch are required and submitted.
 
-```
+* **How can I use values from the database in the edit, button and variable widgets?** This can be achieved by specifying an expression to compute the options array. The expression can evaluate to a simple array, or an array of objects containing the value (option value in the form) and label (UI option name) keys.
+If the field holds the key of a record, you can also use ref instead (e.g. "ref": "dj/northwind/EMPLOYEES/EMPLOYEE_ID"), which shows the records' labels and searches the table while typing.
+
+```json
 {
     "widget": "button",
-    "print": "form.field",
+    "onClick": "form.field",
     "schema": {
         "type": "object",
         "properties": {
             "field": {
                 "widget": "select",
-                "options": "$all('northwind', 'EMPLOYEES').{'value':EMPLOYEE_ID, 'name': LAST_NAME}"
+                "options": "$all('northwind', 'EMPLOYEES').{'value': EMPLOYEE_ID, 'label': LAST_NAME}"
             }
         }
     }
@@ -65,40 +61,16 @@ select @res;
 
 * **Why am I getting the error: "User does not have the role required to read table page in database config" after logging in?** When the UI renders a page, it needs to get the page layout from the backend. Like with any other call, the user's credentials are checked. This error indicates, that the user is known to the system, but gets assigned insufficient roles to access this information in the config DB. To fix this, you can either assign the user the correct role in the IDM or you can provide read access to the config DB to the user's role (this is done on the System Configuration page).
 
-* **Does the platform cache results?** Yes, all HTTP GET requests are cached by the browser UI. The cache is purged if 1) five minutes have passed since the last time the data was retrieved, 2) the data is changed via the UI (e.g. by saving / updating a value), or 3) F5 / reload is pressed.
+* **Does the platform cache results?** Layouts, table metadata, and records are cached by the browser UI and read again when the data is changed via the UI or when $refresh() is called.
+Query and expression results of a widget are fetched every time the widget is shown, unless the widget sets "cached": true. In this case, the results are reused for five minutes.
 
-* **How can I download data from the platform?** The download happens via a JavaScript function that calls saveAs(new Blob([data]), filename). This snippet can be added as a client side expression with the // JavaScript marker:
+* **On the table page, my primary key column is not on the very left and I need to scroll right to get to the instance page link. How can I change this?** The default layout uses the native column order defined in the database. This order is used for the overview table as well as for the forms on the instance pages. Enter the layout editor and change the order of the columns of the table widget. You can also remove columns there. On the record page, you can change the order of the fields of the edit form the same way.
 
-```
-// JavaScript
-var blob = new Blob(["Hello, world!"], {type: "text/plain;charset=utf-8"});
-saveAs(blob, "hello world.txt");
-```
+* **How can I format dates or currency in tables?** On table pages, dates and numbers are shown in the user's locale. In addition, the schema option of the table and display widgets allows setting a format per column, e.g. `"schema": {"properties": {"salary": {"format": "currency:EUR"}, "born": {"format": "date"}}}` (see the [display widget](widget-reference.md#display)).
 
-Alternatively, the script can also be added to the HTML widget. An example can be found [here](https://github.com/dashjoin/dashjoin-demo/blob/main/model/page/html.json).  
+* **Why does the browser not show changes performed via an expression called from a button?** Call $refresh() at the end of the expression if it makes changes to the database. This makes all widgets read their data again.
 
-* **How can I download binary data such as PDFs or images?** This works like the regular download. You usually have a JSONata expression that loads the data in the backend. You can use $openText(url, "BASE_64") or $generateExcel(...) to get a base64 encoded representation. This example downloads a small XLS. You can test
-this from the Notebook.
-
-```javascript
-// Javascript
-const byteCharacters = atob(await generateExcel([{'x':1}]));
-const byteNumbers = new Array(byteCharacters.length);
-for (let i = 0; i < byteCharacters.length; i++) {
-  byteNumbers[i] = byteCharacters.charCodeAt(i);
-}
-const byteArray = new Uint8Array(byteNumbers);
-const blob = new Blob([byteArray], {type: "application/vnd.ms-excel"});
-saveAs(blob, 'download.xlsx')
-```
-
-* **On the table page, my primary key column is not on the very left and I need to scroll right to get to the instance page link. How can I change this?** The default layout uses the native column order defined in the database. This order is used for the overview table as well as for the forms on the instance pages. For the table, simply define a query with your desired column projection order. Note that you can also omit columns if you'd like. Enter the layout editor and use this query for the table widget. On the edit form, you can enter the layout editor and change the positioning there.
-
-* **How can I format dates or currency in tables?** This can be done on the database query level. If you're using PostgreSQL for instance, this query will format the "born" and "salary" columns accordingly (assuming their database type is date and int): select to_char(born, 'DD-MON-YYYY'), cast(salary as money) from employee.
-
-* **Why does the browser not show changes performed via an expression called from a button?** You need to include the clearCache function if your expression makes changes to the database. Otherwise, old values might be shown for five minutes.
-
-* **The display widget shows an object as a [material list](https://material.angular.io/components/list/examples). Can I transpose the object such that it is displayed as a two column table with columns key and value?** This can be done using the following JSONata transformation. For each object key, we create an object where key is the current key and value is the key lookup. This array of objects is then shown as a table.
+* **The display widget shows an object as a key-value list. Can I transpose the object such that it is displayed as a two column table with columns key and value?** This can be done using the following JSONata transformation. For each object key, we create an object where key is the current key and value is the key lookup. This array of objects is then shown as a table.
 
 ```javascript
 value.(
@@ -216,8 +188,7 @@ Note that the CSVREAD function uses the working directory and not the app home d
                 "type": "array",
                 "items": {
                     "ref": "dj/northwind/CUSTOMERS/CUSTOMER_ID",
-                    "type": "string",
-                    "displayWith": "fk"
+                    "type": "string"
                 }
             }
         }
@@ -231,29 +202,6 @@ Using the following create table statement and insert JSONata statement, the rec
 create table test (id int primary key, arr jsonb)
 $create("pg", "test", {"id":1, "arr": ['BLAUS', 'ALFKI']})
 ```
-
-* **On a page, can I programmatically scroll to a certain widget?** Yes, you can use a JavaScript expression to do this. All widgets that specify a title, get the DOM id "dj-" + widget.title. Note that you can also use spaces as the title in case you do not want to display a widget title.
-The following expression makes sure the widget is in view:
-
-```
-// JavaScript
-document.getElementById('dj-mytitle')?.scrollIntoView( <options> )
-```
-
-Make sure to use the question mark to avoid runtime errors if the DOM node is not (yet) present. If you want to use this expression in
-the onRender handler (i.e. to auto scroll to the widget when the page loads), you need to add a timer that makes sure the page is fully loaded and all DOM nodes are there. Add the timer (e.g. 1 second) by wrapping the call in setTimeout(()=>document..., 1000).
-
-You can control the behavior using options, please refer [to the documentation here.](https://developer.mozilla.org/en-US/docs/Web/API/Element/scrollIntoView)
-
-In (client side) Jsonata expressions you can use
-```
-$navigate( {
-  "id": "dj-mytitle",
-  "options": { <scrollIntoView options> } 
-});
-```
-
-Options can be left out, the default is the browser default behavior.
 
 * **How can I process a DB CLOB in JSONata?** DB BLOBs and CLOBs are converted to byte arrays which cannot be processed with JSONata. You can use the openText function and pass the CLOB as the first parameter, along with the respective encoding: $all('northwind', 'EMPLOYEES').$openText(PHOTO, 'ISO_8859_1')
 

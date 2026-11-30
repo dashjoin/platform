@@ -213,6 +213,9 @@ This setting allows taking and uploading a photo using the inward or outward cam
 The field accept can be set to the accepted file types (e.g. image/* or .csv), and
 the field limit can be used to restrict the maximum file size in MB.
 
+Fields that depend on the value of another field are defined with the oneOf keyword: each branch names its value of a discriminator field with const,
+and the form shows the fields of the branch matching the selected value (see the [FAQ](faq.md)).
+
 Example: [dashjoin-demo: ref-forms.json](https://github.com/dashjoin/dashjoin-demo/blob/main/model/page/ref-forms.json)
 
 Layouts created with earlier versions define form fields with the options choices, choicesUrl, jsonata, displayWith, or as separate input widgets.

@@ -66,7 +66,7 @@ etl | $etl(foreach, expression, database) | Run an ETL process programmatically.
 etlSync | $etlSync(source, target, url column) | Compute the files changed since the last run
 exec | $exec(executable, arguments, [json, xml, csv, yaml]) | runs the script or executable located in the app's bin folder and optionally parses the output to JSON, XML, or CSV
 generateCsv | $generateCsv(data, options) | Converts a table to CSV (for options see openCsv)
-generateExcel | $generateExcel(table or map of sheetname to table) | Generates a base64 encoded Excel file which can be downloaded from the browser (see FAQ)
+generateExcel | $generateExcel(table or map of sheetname to table) | Generates a base64 encoded Excel file
 generateXml | $generateXml(data) | Converts data to an XML string
 generateYaml | $generateYaml(data) | Converts data to a YAML string
 gitCheckout| $gitCheckout() | Checkout and switch to branch

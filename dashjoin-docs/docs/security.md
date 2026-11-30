@@ -22,7 +22,7 @@ The info page shows various system data. At the top of the page you find the use
 
 ### Roles Dashboard
 
-The roles dashboard allows the administrator to define system roles. The role names should correspond to the roles defined in the identity management system (IDM) you are using.
+The roles dashboard allows the administrator to define system roles. The page of a role also shows a settings table with the UI settings that apply to users in this role (see [Administration](administration.md#ui-customizations)). The role names should correspond to the roles defined in the identity management system (IDM) you are using.
 Let's assume that the IDM defines a user to be in the role "consulting".
 If this role "consulting" is defined in Dashjoin and the user logs in, 
 the user also has this role when using Dashjoin.
@@ -61,8 +61,8 @@ in the tenants table and both will have to be activated and assigned roles.
 
 Roles can be assigned to the following elements:
 
-* Container widgets and the top level page widget: In the layout editor, you can specify that a container or page is only shown if the user is in a given role. Note that this feature does not replace the backend checks listed below. Containers are simply hidden. The page shows an error message on the bottom.
-* Toolbar elements: You can customize which elements are visible on the toolbar by editing the toolbar widget at /config/widget/dj-toolbar. Roles can be assigned to icons, the sidenav toggle, the page edit button, and the search box
+* Widgets: Every widget, including containers, can specify that it is only shown if the user is in one of the given roles (the roles option, see the [widget reference](widget-reference.md)). Note that this feature does not replace the backend checks listed below. The widgets are simply hidden.
+* Toolbar elements: You can customize which elements are visible on the toolbar by editing the toolbar widget at /config/widget/dj-toolbar. Roles can be assigned to icons, the sidenav toggle, and the search box. The page edit button is only shown to administrators
 * Functions: Functions can be restricted to be executable only to users in certain roles
 * Queries: Queries can be restricted to be runnable only to users in certain roles
 * Tables
