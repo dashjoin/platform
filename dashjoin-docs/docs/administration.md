@@ -377,7 +377,7 @@ Alternatively, you may be able to retrieve this information at your identity man
 The platform logs user login events in the system log. You can grep the log for messages like this one:
 
 ```text
-2024-03-20 14:15:32,163 INFO  [com.das.ser.ten.TenantService] (executor-thread-12) Login profile uid=admin email=null roles=[admin] username=admin
+2024-03-20 14:15:32,163 INFO  [com.das.ser.ten.TenantService] (executor-thread-12) Login profile uid=admin email=admin@localhost roles=[admin] username=admin
 ```
 
 ## Restricting Parallel Login Sessions

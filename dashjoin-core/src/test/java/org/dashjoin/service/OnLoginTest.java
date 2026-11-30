@@ -14,8 +14,8 @@ import com.dashjoin.jsonata.Jsonata.JFunction;
 import com.dashjoin.jsonata.Jsonata.JFunctionCallable;
 
 /**
- * the default on-login expression must key local users without email and must only set
- * firstlogin once (admins bypass the user table trigger that strips it)
+ * the default on-login expression must only set firstlogin once (admins bypass the user table
+ * trigger that strips it)
  */
 public class OnLoginTest {
 
@@ -81,8 +81,10 @@ public class OnLoginTest {
   }
 
   @Test
-  public void adminWithoutEmail() throws Exception {
-    Map<String, Object> o = login(null, "admin", Map.of("firstlogin", "2020-01-01")).get(0);
+  public void adminKeepsFirstLogin() throws Exception {
+    // admins bypass the user table's before-update trigger
+    Map<String, Object> o =
+        login("admin@localhost", "admin", Map.of("firstlogin", "2020-01-01")).get(0);
     Assertions.assertEquals("admin@localhost", o.get("ID"));
     Assertions.assertEquals("admin", o.get("name"));
     Assertions.assertFalse(o.containsKey("firstlogin"));
