@@ -12,22 +12,20 @@ This container includes all the required tools and setup.
 To start the container, run:
 
 ```
-docker run -p 3000:3000 -p 8080:8080 -p 8081:8081 -e DJ_ADMIN_PASS=djdjdj dashjoin/studio
+docker run -p 8080:8080 -p 8081:8081 -e DJ_ADMIN_PASS=djdjdj dashjoin/studio
 ```
 
 If you would like to work on an existing app that is located on a Git repository, also specify the DASHJOIN_HOME and
 DASHJOIN_APPURL parameters (see section automatic Git checkout below)
 
 ```
-docker run -p 3000:3000 -p 8080:8080 -p 8081:8081 -e DJ_ADMIN_PASS=djdjdj -e DASHJOIN_HOME=dashjoin-demo -e DASHJOIN_APPURL=https://github.com/dashjoin/dashjoin-demo dashjoin/studio
+docker run -p 8080:8080 -p 8081:8081 -e DJ_ADMIN_PASS=djdjdj -e DASHJOIN_HOME=dashjoin-demo -e DASHJOIN_APPURL=https://github.com/dashjoin/dashjoin-demo dashjoin/studio
 ```
 
-Dashjoin Studio works like the platform container, but offers two additional services.
-On port 8081, it allows connecting a browser based integrated development environment to the container.
-On port 3000 an additional web service provides access to the user interface that includes
-custom widgets you add to the app.
+Dashjoin Studio works like the platform container, but offers an additional service:
+on port 8081, it allows connecting a browser based integrated development environment to the container.
 
-To open Dashjoin Studio, navigate to the general information page and follow the Dashjoin Studio link under "App".
+To open Dashjoin Studio, navigate to port 8081 of the container (e.g. http://localhost:8081).
 To log in, please use the password you specified for the admin user (djdjdj in our examples).
 This opens VS Code in your browser. For more information about VS Code, please refer to
 [this documentation](https://code.visualstudio.com/docs).
@@ -41,7 +39,11 @@ visible immediately in the query catalog as well.
 
 The app contains the following folders:
 
-* assets: any media that should be available via http(s)://<app url>/assets. To customize the favicon, for instance, add your favicon to assets/public_html/favicon.ico.
+* assets: any media that should be available via http(s)://<app url>/assets (without login, so never put anything private there). Some files have a special meaning:
+  * theme.css: the app's style (colors, fonts, dark mode, see [Administration](administration.md#ui-customizations))
+  * logincfg.json: the login page, languages, and OpenID providers (see [Administration](administration.md))
+  * manifest/manifest.json: installing the app on the users' devices (see below)
+  * lib: third party JavaScript libraries used by custom widgets (see below)
 * model
   * dj-config: Contains any system configuration
   * dj-database: All connected databases and any table and record page layouts. If a database JSON file is open in the editor, you can test connecting to it via the "Connect to this database" button at the top of the file
@@ -50,7 +52,7 @@ The app contains the following folders:
   * dj-role: All roles defined in the system
   * page: All app dashboard pages. Offers the "Open this page in the browser" button.
   * tenantusers: All tenant users
-  * widget: Custom toolbar and sidebar are located here
+  * widget: Custom widgets: reusable layouts, React widgets (a JSON file plus a .tsx file with the source), and the app frame (toolbar, sidebar, header)
 * upload: this folder can contain files that can be accessed from JSONata functions like openJson("file:upload/...")
 
 ### Source Control
@@ -142,102 +144,118 @@ place your JS code here (without script tags)
 
 ## Developing a Custom Widget
 
-One of the most powerful features of Dashjoin Studio is the ability to write your own widgets.
-Let's assume we have a database containing chemical molecules. One of the columns contains the [SMILES string](https://en.wikipedia.org/wiki/Simplified_molecular-input_line-entry_system). We're going to write a widget, that draws a 2D representation of the molecule
-based off this information.
-
-### Adding a 3rd Party Library
-
-The first step is to find a 3rd party library that is suitable for the task. The Dashjoin UI is written
-in [React](https://react.dev/), therefore, keep this in mind when selecting a library.
-For this example, we'll use [smilesDrawer](https://github.com/reymond-group/smilesDrawer).
-
-In VS Code, open a terminal (on the top left, click the menu, then terminal, and finally new terminal. When prompted where to open the terminal, please select "Dashjoin Platform UI") and enter:
-
-```
-yarn add smiles-drawer
-```
-
-Yarn is a JavaScript package manager, that will retrieve the latest version of the library and all other required components. Depending on your internet connection speed, this command might take a while to complete.
-Now we can start the development webserver that will run on port 3000 (note that this is not supported in a cloud tenant as the dev port is not reachable over the Internet):
-
-```
-yarn rsbuild dev
-```
+Dashjoin layouts are built from JSON. Prefer the built-in widgets and [reusable layouts](widget-reference.md#reusable-layouts-with-parameters).
+If no built-in widget fits, you can write your own widget in [React](https://react.dev/).
+The widget is stored in the app like any other configuration and is compiled in the browser, so no build or deployment step is required.
 
 ### Adding a new Widget
 
-Adding a new widget requires three changes: First, create the file Smiles.tsx in src/widgets:
+A widget is a record in config/widget. In the app folder, this is two files. First, the record model/widget/my-widget.json:
 
-```
-import { Icon } from "@mui/material"
-import { Widget } from "../model/widget"
-import { text, title } from "../api/Const"
-import { useEffect, useRef } from "react"
-const SmilesDrawer = require('smiles-drawer')
-
-export const Smiles = ({ widget }: { widget: Widget }) => {
-
-    const imgRef = useRef<HTMLImageElement>(null);
-    const drawer = new SmilesDrawer.SmiDrawer();
-
-    useEffect(() => {
-        drawer.draw(widget.text ? widget.text : 'C', imgRef.current, 'light');
-    });
-
-    return (
-        <div>
-            <img ref={imgRef} width={300}></img>
-        </div>
-    );
-}
-
-export const config = {
-    id: 'smiles',
-    title: 'Smiles',
-    description: 'Renders a SMILES string as a 2D molecule',
-    version: 1,
-    icon: <Icon>science</Icon>,
-    controls: {
-        type: 'autoform',
-        schema: {
-            properties: {
-                title: title,
-                text: text
-            }
-        }
-    }
+```json
+{
+  "ID": "my-widget",
+  "layout": {
+    "widget": "react-component",
+    "source-pointer": "tsx"
+  }
 }
 ```
 
-This code contains two blocks. The first block is the actual widget. It gets the parameter "widget",
-which is a JSON structure to configure the widget. The rest of the code is taken from the 
-library's documentation. The key point is in line 13, where widget.text is passed as the parameter
-to the draw function. This parameter contains the SMILES string passed to the widget.
+Second, the source in model/widget/my-widget.tsx (the source-pointer loads the source from this file).
+If you create the widget via the REST API, send the source inline in the field "source" instead.
 
-The second part defines how the widget edit dialog looks like. It contains an icon, some description, and
-a list of controls. In this case, we allow editing the widget title (this is a property shared by all
-widgets) and the text to contain the SMILES string. You could add other properties. For instance,
-the width of the generated image is fixed at 300 pixels. This could be replaced with a widget parameter.
+The source has no imports. Its default export is a function that receives React, the Dashjoin SDK, and the UI components.
+It returns the widget component, which gets the widget's JSON configuration as the parameter "widget":
 
-The demo application contains a [version of this widget](https://github.com/dashjoin/dashjoin-demo/blob/main/custom-widget/Smiles.tsx) that computes the SMILES string via JSONata. It uses the "useExpression" React hook. This allows reading SMILES data from a DB or a RESTful web service.
-
-Now edit the file CustomWidgets.tsx in src and add the following lines:
-
-```
-import { config } from "./widgets/Smiles";
-import { Smiles } from "./widgets/Smiles";
-
-export const customWidgets = [
-    {
-        widget: Smiles,
-        config: config
-    }
-]
+```tsx
+export default ({ React, sdk, ui }) =>
+  function MyWidget({ widget }) {
+    const { data, isLoading, error } = sdk.useExpression(widget.expression);
+    if (isLoading) return <ui.Loading />;
+    if (error) return <ui.ErrorBox error={error} />;
+    return <ui.Card className="py-4"><ui.CardContent className="px-4"><ui.Value data={data} /></ui.CardContent></ui.Card>;
+  };
 ```
 
-Custom widgets is an array. Therefore, you can add other custom widgets as well.
-Now we're all set. We can create a test page and add the widget with the following parameters in order to [see the molecule in all its glory](https://en.wikipedia.org/wiki/Simplified_molecular-input_line-entry_system#/media/File:Beta-D-Glucose.svg):
+The widget is used like any other widget:
+
+```json
+{
+  "widget": "my-widget",
+  "title": "Number of pages",
+  "expression": "$count($all('config', 'page'))"
+}
+```
+
+Changes to the source are picked up when the browser window gets the focus again.
+Note that widgets run with the user's session. Only admins and developers should be able to write config/widget.
+
+### The SDK
+
+The SDK offers the following functions:
+
+Function | Description
+---|---
+useExpression(expr, {cached}) | evaluates a JSONata expression and returns {data, isLoading, error}
+useTemplate(text, contextExpr?) | renders `${...}` templates
+useRunExpression() | returns a function (expr, extraContext) => Promise, e.g. to run an expression on a click
+useDjQuery({database, query, arguments, cached}) | runs a query from the query catalog
+useSchema(db, table), useRecord(db, table, id) | table metadata and records
+useScope() | {value, schema} of the current page (e.g. the record on a record page) or foreach item
+useLoc(), useVariable(), useProfile() | location, session variables, the current user
+useDjNavigate(), useRefresh(), notify(msg, type) | navigation, reading all data again, notifications
+useTranslate(), useLocale() | translating texts and the current locale (see [I18N](i18n.md))
+useLibrary(url, globalName?) | loads a third party library from assets/lib once
+api | REST client (read, all, create, update, remove, query, expression, search)
+href(db, table, id?) | link to a table or record
+escapeHtml(text), sanitize(html), renderMarkdown(md) | turn data into HTML safely
+
+The UI components are Button, Card, CardHeader, CardTitle, CardContent, Badge, Input, Textarea, Select, Label,
+the Table components, Skeleton, Alert, Icon (a Material icon name), Value (renders any data like the display widget),
+DataTable, AppLink, Loading, ErrorBox, and Widget.
+
+ui.Widget renders any other widget from its JSON, exactly as if it were in the layout:
+
+```tsx
+<ui.Widget widget={{ widget: 'button', text: 'Run', onClick: "$notify('done')" }} />
+```
+
+If the layout nests widgets inside yours, they are passed as children. Render `{children}` where they belong.
+
+Consider the following rules when writing a widget:
+
+* Use colors only via the theme's tokens, e.g. the classes bg-primary, text-muted-foreground, or `var(--primary)` in inline styles. This way, the widget follows the app's theme and dark mode
+* Only a guaranteed set of Tailwind classes is available to widgets (grid / flex layout, gap / padding / margin 0-8, text sizes, font weights, token colors, borders, radius). Use inline styles for anything else
+* Never put data into HTML yourself (innerHTML or dangerouslySetInnerHTML with values from records, queries, expressions, or the user), since a value like `<img src=x onerror=...>` would run as code in every viewer's browser. Show values as text (`<span>{value}</span>`) or with ui.Value. If you need markup, use sdk.renderMarkdown or sdk.sanitize after sdk.escapeHtml for every inserted value
+* Use ui.AppLink or sdk.useDjNavigate() for links
+
+### Adding a 3rd Party Library
+
+Let's assume we have a database containing chemical molecules. One of the columns contains the [SMILES string](https://en.wikipedia.org/wiki/Simplified_molecular-input_line-entry_system).
+We're going to write a widget that draws a 2D representation of the molecule based on this information.
+For this example, we'll use [smilesDrawer](https://github.com/reymond-group/smilesDrawer).
+
+Widgets have no imports. Instead, put the library's browser build into the app folder, with the version in the file name,
+e.g. assets/lib/smiles-drawer-2.1.7.min.js (keep its license file next to it). Then load it in the widget with sdk.useLibrary:
+
+```tsx
+export default ({ React, sdk, ui }) =>
+  function Smiles({ widget }) {
+    // a classic script: returns window.SmilesDrawer (an ES module, .mjs, would be returned as its namespace)
+    const SmilesDrawer = sdk.useLibrary('/assets/lib/smiles-drawer-2.1.7.min.js', 'SmilesDrawer');
+    const svg = React.useRef(null);
+    React.useEffect(() => {
+      if (SmilesDrawer && svg.current) new SmilesDrawer.SmiDrawer().draw(widget.text || 'C', svg.current, 'light');
+    }, [SmilesDrawer, widget.text]);
+    if (!SmilesDrawer) return <ui.Loading />;
+    return <svg ref={svg} style={{ width: 300, height: 300 }} />;
+  };
+```
+
+The widget gets its configuration in the parameter "widget". Here, widget.text contains the SMILES string.
+Store the record model/widget/smiles.json (with "source-pointer": "tsx") and the source in model/widget/smiles.tsx.
+Now we can create a test page and add the widget with the following parameters in order to [see the molecule in all its glory](https://en.wikipedia.org/wiki/Simplified_molecular-input_line-entry_system#/media/File:Beta-D-Glucose.svg):
 
 ```json
 {
@@ -247,35 +265,22 @@ Now we're all set. We can create a test page and add the widget with the followi
 }
 ```
 
-An example is available in the [demo app](https://demo.my.dashjoin.com/#/page/Smiles) as well.
+You could compute the SMILES string via JSONata instead, using sdk.useExpression. This allows reading SMILES data from a DB or a RESTful web service.
 
-### Packaging the Widget and Deploying it to Production
+Each library URL is loaded once and shared by all widgets. Prefer ES module builds (.mjs) and libraries that draw into a DOM node, canvas, or SVG.
+Do not load libraries from CDNs in production: files in assets are versioned in git, served from the same origin, and work offline.
 
-Once you are done with your widget development, you can start the build process via the terminal
-and deploy the result to your app:
-```
-yarn build
-yarn deploy
-```
+The demo application contains a widget that draws a barcode this way:
+[dashjoin-demo: product-label.tsx](https://github.com/dashjoin/dashjoin-demo/blob/main/model/widget/product-label.tsx).
 
-This command will create a folder with the compiled user interface in the folder
-of your app. You can commit these assets along with the query catalog and the other files in your app.
-You can view an example in the [demo app](https://github.com/dashjoin/dashjoin-demo/tree/main/assets/public_html).
-If the app is deployed onto a production system, the user interface containing the new widget
-will be active.
+### Customizing the Platform UI
 
-Note that this process must be repeated when the platform is updated to a newer version.
+Most parts of the user interface that required changes to the platform in earlier versions are now configuration:
 
-### Making Changes to the Platform
-
-Dashjoin Studio gives you full access to the entire user interface. 
-Therefore, you can not only add widgets, but also make changes to the core UI. For instance,
-you can make changes to the login screen or the legal cookie and data privacy disclaimer
-presented to new users.
-
-Any of these changes are picked up by the build and deploy process described in the previous section.
-Please note however, that changes to the core platform must be re-applied manually
-once a new version of Dashjoin is released.
+* the login page is a layout in assets/logincfg.json (see [Administration](administration.md))
+* the legal notice (cookie banner) is a layout in assets/logincfg.json as well (see [I18N](i18n.md))
+* the toolbar, sidebar, and header are the widgets dj-toolbar, dj-sidenav, and dj-header (see the [widget reference](widget-reference.md#page))
+* colors, fonts, and component styles are defined in assets/theme.css (see [Administration](administration.md#ui-customizations))
 
 ## Multi Line JSON
 
@@ -376,44 +381,102 @@ variables to specify alternative values for url, username, hostname, port, datab
 To change the username / password, simply replace url with username / password in the examples above.
 Note that the development passwords are provided in plain text.
 
-## Unit Testing
+## Testing
 
-Unit tests are an important asset to ensure the quality of your app. Dashjoin leverages the [JUnit framework](https://junit.org/) and allows you to perform the following default tests to make sure that
+Tests are an important asset to ensure the quality of your app. An app has two kinds of tests:
 
-* all JSON files can be parsed
-* layout uses legal widget names
-* all JSONata expressions are syntactically correct
+* Backend tests check the app's logic: for one object, a given input yields the expected output. They are defined inline on the model objects (currently the JSONata function library) and run on the platform
+* Frontend tests check flows: what users click and see, and that the result reaches the database. They are located in the test folder of the app and run in a browser
 
-In addition to these syntactical checks, it is possible to run JSONata expressions and provide desired outputs. 
+As a rule of thumb: if a test can be stated as "this input gives that output" for one object, write a backend test next to the object.
+If it needs a page, a click, or several objects working together, write a frontend test, but don't test the backend logic there again.
 
-To setup unit tests in your app, follow these steps:
+### Backend Tests
 
-* Open Dashjoin Studio
-* Copy this [maven project file](https://github.com/dashjoin/dashjoin-demo/blob/main/pom.xml) to your app's root directory
-* Copy this [JUnit test file](https://github.com/dashjoin/dashjoin-demo/blob/main/src/test/java/org/dashjoin/app/AppTest.java) to "src/test/java/org/dashjoin/app"
-* If you would like to test a JSONata expression, create a [JSON test file](https://github.com/dashjoin/dashjoin-demo/blob/main/test.json) that describes the file containing the expression, where the expression is located, which test cases should be run, and which outputs are to be expected. The file is structured as follows:
+A function in the [JSONata function library](concepts.md#jsonata-function-library) can define test cases
+(model/dj-library/discount.json):
 
-```
+```json
 {
-    "test": {
-        "file": path to the file containing the expression to be checked
-        "expression": JSONata expression that selects the expression to be checked
-    },
-    "basedata": optional common test data for the test cases
-    "cases": {
-        "name": {
-            "data": test data (will be merged with the base data)
-            "expected": expected JSONata output
-        }
-        ...
-    }
+  "ID": "discount",
+  "expression": "function($total) { $total >= 1000 ? $total * 0.9 : $total >= 100 ? $total * 0.95 : $total }",
+  "tests": [
+    { "description": "5% from 100", "parameters": [200], "expected": 190 },
+    { "description": "10% from 1000", "parameters": [1000], "expected": 900 }
+  ]
 }
 ```
 
-To run the unit test:
+The tests are run via "Run Test Suite" on the function's page, or "Run All Test Suites" on the function library page (/config/dj-library).
+The Lint page (see the general information page) also checks every layout and expression of the app for errors.
 
-* Via the VS Code extensions tab, install the [Debugger for Java](https://open-vsx.org/extension/vscjava/vscode-java-debug) and the [Test Runner for Java](https://open-vsx.org/extension/vscjava/vscode-java-test) plugins
-* Press run in the new JUnit tab to run all the tests
+### Frontend Tests
+
+Frontend tests drive the user interface in a browser using [Playwright](https://playwright.dev) and check the results in the database via the REST API.
+The app only contains the tests; there is nothing to install or configure:
+
+```
+my-app/
+  model/
+  assets/
+  test/
+    orders.spec.ts
+```
+
+```ts
+import { expect, test } from '@dashjoin/test';
+
+test('create a category', async ({ dj }) => {
+  await dj.login();
+  await dj.goTable('northwind', 'CATEGORIES');
+  const id = await dj.freeId('northwind', 'CATEGORIES', 20000, 32000);
+  const form = dj.widget('New Record');                    // widget title or id from the layout
+  await form.getByLabel(/^CATEGORY_ID/).fill(String(id));
+  await form.getByLabel(/^CATEGORY_NAME/).fill(dj.mark('Test', 15));
+  dj.track('northwind', 'CATEGORIES', id);                 // deleted after the test
+  await form.getByRole('button', { name: /create/i }).click();
+  await expect(dj.toast()).toContainText(/created/i);
+  expect(await dj.read('northwind', 'CATEGORIES', id)).toMatchObject({ CATEGORY_ID: id });
+});
+```
+
+The helper dj offers the following functions, in addition to everything Playwright offers (page, expect, locators):
+
+Function | Description
+---|---
+dj.login() | signs in as the user DJ_USER
+dj.goPage(id), dj.goTable(db, table), dj.goRecord(db, table, id) | navigation
+dj.widget(idOrTitle) | a widget on the page, identified by its title or widget id
+dj.toast() | the newest notification
+dj.read, dj.query, dj.expression | backend checks as the test user
+dj.create(db, table, id, record), dj.track(db, table, id) | test data, deleted after the test
+dj.mark(text, maxLength), dj.freeId(db, table, min, max), dj.runId | recognizable test data and free keys
+
+Examples: [dashjoin-demo: test](https://github.com/dashjoin/dashjoin-demo/tree/main/test)
+
+### Running the Tests
+
+In the app folder, run (Node 20+ and Google Chrome are required; npx fetches the test runner and Playwright once):
+
+```bash
+DJ_URL=https://staging.example.com DJ_USER=... DJ_PASSWORD=... npx @dashjoin/test
+npx @dashjoin/test report      # HTML report with traces of failed tests
+```
+
+The command first runs the backend tests on the platform, then the frontend tests. If a backend test fails, the frontend tests are skipped.
+Options:
+
+* --backend-only: run only the backend tests (also the case if the app has no test folder)
+* --no-backend: run only the frontend tests
+* --all: run the frontend tests even if a backend test fails
+* any Playwright option, e.g. -g "dashboard" or --headed
+
+Tests may run against a copy of production data. Consider the following rules:
+
+* Use a dedicated test user with only the roles the tests need. Never run tests against production
+* Register everything a test creates with dj.create (via the API) or dj.track (created in the UI), so it is deleted after the test
+* Mark test data with dj.mark and pick keys with dj.freeId
+* Assert relatively ("the record I created reads back", "one more than before"), never fixed numbers
 
 ## Start Expression
 
