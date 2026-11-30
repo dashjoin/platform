@@ -52,11 +52,11 @@ Unless the low code developer specifies otherwise, table and record pages are di
 
 Table pages show
 
-* a pageable and sortable data table
+* a pageable, sortable, and filterable data table
 * a form to create a new record
 * if you are in the admin role, controls to edit the table schema and metadata
 
-Within the data table, any primary or foreign key field links to the corresponding record page,
+Within the data table, any primary or foreign key field links to the corresponding record page, showing the record's label.
 
 ### Default Record Layout
 
@@ -74,6 +74,9 @@ The default layout allows the user to easily navigate the data regardless of whi
 For each table, the default table and instance layout can be adapted.
 A layout is a hierarchy of widgets. Widgets that contain other widgets are called containers.
 Every widget has a couple of properties. The chart widget for example, defines which query to visualize.
+Layouts are JSON documents which are placed on a 12 column grid, so they adapt to the screen size.
+They can be edited with the layout editor in the browser, or as files in Dashjoin Studio.
+If no built-in widget fits, you can write your own widget in React (see [Developing a Custom Widget](development-production.md#developing-a-custom-widget)).
 
 ## Schema Metadata
 
@@ -190,30 +193,18 @@ To use a function elsewhere in the code, you need to read the library and pass i
 )
 ```
 
-### JavaScript
+### Expressions in the Browser
 
-Expressions in widgets, that are evaluated in the browser can alternatively be written in JavaScript. Consider the following rules for this scenario:
+Expressions in widgets are usually evaluated on the backend.
+If an expression calls a client function like $navigate, $notify, $setVariable, or $dialog,
+it is evaluated in the browser, and any other function it calls (e.g. $read) is forwarded to the backend.
+Please refer to the [JSONata Expression Reference](jsonata-reference.md) for the list of client functions.
 
-* Use // JavaScript or //JavaScript in the first line of your expression to switch to the JavaScript runtime
-* Your expression implicitly is run within an [async function](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Statements/async_function). Therefore, if you would like the function to return a value to the widget, you must use a return statement at the end.
-* All Dashjoin functions that are available in the JSONata runtime, are also available in JavaScript. Please refer to the [JSONata Expression Reference](jsonata-reference.md) for details. Omit the dollar sign to call them. The only exception is the delete function which is available as _delete. 
-* Any backend function (e.g. read to get a value from the database), must be called with the await keyword.
-* The context data (as described in detail in the next section) is available via the variable "context".
+JSONata is the only expression language in layouts. Earlier versions also allowed writing expressions in JavaScript
+(starting with the line "// JavaScript"). This is no longer supported, since evaluating code stored in layouts is a security risk.
+Rewrite such expressions in JSONata, or move the logic into a [React widget](development-production.md#developing-a-custom-widget).
 
-Consider this example:
-
-```
-// Javascript
-const v = await all("config", "page")
-return "user " + context.email + " has " + v.length + " pages"
-```
-
-The first line contains the case insensitive marker. 
-The second line loads all dashboards from the config database by awaiting the call to the all function.
-Finally, the result is returned to the widget (a display widget for instance).
-It appends a text that includes the number of pages (v.length) and the user's email (context.email).
-
-### JSONata / JavaScript in Widgets
+### JSONata in Widgets
 
 Expressions are provided as widget parameters via the layout editor.
 The result is used depending on the widget and the expression field. The if parameter, for instance, expects a Boolean value in order to determine whether to show the widget or not. The display widget simply displays the expression result.
@@ -231,21 +222,29 @@ If expressions are run on a record page, the context is structured as follows:
 {
   database: the database the record is in
   table: the table the record is in
-  pk1, ..., pk4: the (composite) key(s) of the record
+  pk: the key of the record: an array with the values of the key columns
   loc: location information about the current page
   user: the ID of the user that's currently logged in
   roles: the roles the user is in
   email: the user's email address
+  locale: the user's locale
   href: the current URL
-  width: screen width in pixels
+  width: window width in pixels
+  breakpoint: the screen size: xs, sm, md, lg, xl, or 2xl
   theme: current theme (light / dark)
   value: the current record
   variable: the session variables (see below)
   form: data entered via a form (see below)
-  selected: selected table rows if used in an action table (see below) 
+  selected: selected table rows if used in table actions (see below)
   context: result of the expression in the html / markdown widgets (see below)
+  widget: the parameters inside a reusable config/widget layout (see the widget reference)
 }
 ```
+
+The fields width, breakpoint, and theme follow resizing and the dark mode switch, so expressions like
+`"if": "breakpoint in ['lg', 'xl', '2xl']"` or `"if": "theme = 'dark'"` are evaluated again when they change.
+
+Layouts created with earlier versions use pk1 (the first key column) instead of pk. This is still supported.
 
 #### Table Page Context
 
@@ -264,7 +263,7 @@ On table pages, the context looks like this:
   value: schema information of the current table in JSON Schema format
   variable: the session variables (see below)
   form: data entered via a form (see below)
-  selected: selected table rows if used in an action table (see below)
+  selected: selected table rows if used in table actions (see below)
   context: result of the expression in the html / markdown widgets (see below)
 }
 ```
@@ -283,17 +282,19 @@ Dashboard pages provide the following context:
   href: the current URL
   variable: the session variables (see below)
   form: data entered via a form (see below)
-  selected: selected table rows if used in an action table (see below) 
+  selected: selected table rows if used in table actions (see below)
   context: result of the expression in the html / markdown widgets (see below)
 }
 ```
 
+Inside a container with foreach, value is the respective item.
+
 #### Session Variable Context
 
-The user interface can store variables per browser tab. Note that these variables are lost once
-the tab is closed or the user logs out of Dashjoin. A variable can be set from any expression
-using the "setVariable" JSONata function. Therefore, calling setVariable("x", 1) will cause
-the expression context to be:
+The user interface can store session variables. Note that these variables live for the browser session
+and are lost once the user logs out of Dashjoin. A variable can be set from any expression
+using the "setVariable" JSONata function, by the variable widget, or via URL parameters (/page/x?manager=5).
+Therefore, calling setVariable("x", 1) will cause the expression context to be:
 
 ```json
 {
@@ -303,6 +304,16 @@ the expression context to be:
   }
 }
 ```
+
+Every widget whose expression or query arguments use a variable is evaluated again when the variable changes.
+This is how widgets on a page communicate with each other: a button sets variable.manager, and a table showing the reports
+of variable.manager follows. After changing data, call $refresh() so all widgets read their data again.
+
+The session variables start as a copy of the UI settings (see [Administration](administration.md#ui-customizations)).
+Therefore, every setting is readable as variable.name, and $setVariable changes it for the session, e.g. a home page per role
+in the on-login expression: `$setVariable('homepage', 'sales' in roles ? '/page/sales' : '/page/Home')`.
+
+Example: [dashjoin-demo: ref-variables.json](https://github.com/dashjoin/dashjoin-demo/blob/main/model/page/ref-variables.json)
 
 #### Form Context
 
@@ -318,9 +329,9 @@ If a number form element with name "y" has the value 2 and the form is submitted
 }
 ```
 
-#### Action Table Context
+#### Table Action Context
 
-The action table allows selecting rows from a table. If a table action is run, these rows
+The table widget allows selecting rows and running actions on them. If a table action is run, these rows
 are added to the context as follows:
 
 ```json
@@ -337,7 +348,7 @@ are added to the context as follows:
 #### HTML and Markdown Context
 
 The markdown and HTML widgets allow using string template syntax like `${a.b}` to include
-values from the context. These widgets allow adding the result of a custom expression to the context
+values from the context. The values are inserted as text, so data never adds markup or scripts to the page. These widgets allow adding the result of a custom expression to the context
 which is then passed as:
 
 ```json

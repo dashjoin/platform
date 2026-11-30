@@ -100,7 +100,7 @@ The step shown (starting at 0) is a session variable named by the variable optio
 Any widget can move it, for instance a button in the step with the expression
 `($setVariable('customer', form.customer); $setVariable('step', variable.step + 1))`.
 The stepper keeps the step within its steps and resets it when the page is left. Finished steps can be clicked to go back.
-The functions $stepForward(), $stepBack(), and $setActiveStep(i) also work for the default variable step.
+Layouts created with earlier versions use the functions $stepForward(), $stepBack(), and $setActiveStep(i). These still work for the default variable step, but new layouts should use $setVariable.
 
 * variable: name of the session variable holding the step (default: step)
 

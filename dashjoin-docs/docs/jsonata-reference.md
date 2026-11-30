@@ -6,7 +6,8 @@ In addition to the default JSONata built-in functions ([see Function Library](ht
 These functions can be classified as frontend and backend functions. Frontend functions run in the browser
 and can be used to trigger a screen popup or to set a browser session variable.
 Backend functions typically access backend data.
-You can mix both kinds in a single JSONata expression tree. 
+You can mix both kinds in a single JSONata expression tree: an expression that calls a frontend function is evaluated in the browser,
+and the backend functions it calls are forwarded to the backend.
 See [appendix JSONata](appendix-jsonata.md) for examples. 
 
 ## Frontend Expressions
@@ -16,23 +17,26 @@ Function | Syntax |  Returns
 alert | $alert(message) | Shows a modal alert message
 clearCache | $clearCache() | clears the HTTP cache - can be used in conjunction with expressions that trigger side effects on the backend
 confirm | $confirm(message) | Opens a confirm dialog. Returns true if confirmation was given, false otherwise
-dialog | $dialog({title, message, inputs, buttons, options, schema, value}) | Shows a modal dialog with title and message. The inputs and buttons arrays denote which input fields and buttons are shown. The result of the call is defined as follows. If the dialog is closed, the result is undefined. If a button is pressed, the result is the button id or - if the button is an object with label and type: submit - an object with the inputs. If options is set to an object with alert: info / warning / error, the dialog message is shows with the respective label. If you want to display a more complex form, you can specify form elements via schema (see [Form Widgets](widget-reference.md#form-widgets)). A schema allows you to optionally pre-fill the form via the value field.
-getVariable | $getVariable(key) | Gets the value of the variable key. Note that this is similar to accessing variable.key in the context. The difference is that getVariable will get the last value set whereas variable.key gets the value while the page loaded.
+acceptLegal | $acceptLegal() | Accepts the legal notice (cookie banner) and hides it
+dialog | $dialog({title, message, alert, schema, value, buttons}) | Shows a modal dialog with title and message and an optional form. The form is a JSON schema (see [Form Widgets](widget-reference.md#form-widgets)) which is pre-filled with value. The result of the call is defined as follows. If the dialog is closed, the result is undefined. If a button {"label": ..., "submit": true} is pressed, the form is checked and the result is the form's values. If any other button is pressed, the result is the button's value (for a string button: the string). Without buttons, the dialog shows OK. If alert is set to info / warning / error, the message is shown as an alert. The parameters inputs, options.alert, and type: submit of earlier versions are still supported
+getVariable | $getVariable(key) | Gets the value of the variable key. Note that this is similar to accessing variable.key in the context. The difference is that getVariable will get the last value set whereas variable.key gets the value when the expression started.
 log | $log(value) | logs value to the developer console
-navigate | $navigate(url) | points the browser to the URL
-navigate | $navigate( {id, options} ) | scrolls the page to the [DOM element with the id](https://developer.mozilla.org/en-US/docs/Web/API/Element/scrollIntoView)
+login | $login(username, password) | Signs in (used on the login page, see [Administration](administration.md)). Returns to the page that required the login
+loginWith | $loginWith(provider) | Signs in with an OpenID provider configured in logincfg.json, or with Firebase providers like google or github
+navigate | $navigate(url) | points the browser to the URL (e.g. /page/Info)
+navigate | $navigate({database, table, pk}) | opens the record page
 notify | $notify(message) | Shows the message at the bottom of the screen
-progress | $progress({message?, linear?, value?, variant?}) | Shows progress message during long running operations. If the variant is set to determinate, the progress shows the value between 0 and 100. If linear is true, the progress is shown using a linear bar. If progress is called without parameter, the progress display disappears.
+progress | $progress(message) or $progress({message, detail?, value?, max?}) | Shows a progress message during long running operations. If value is set, a progress bar shows how far value is of max (default 100). detail is shown as a second line (e.g. the current item). If progress is called without parameter, or the expression ends, the progress display disappears
 prompt | $prompt(message) | Prompts the user for an input. Returns the input or undefined if the prompt is cancelled
-refresh | $refresh() | refreshes the screen (just like hitting the refresh icon in the toolbar)
+refresh | $refresh() | refreshes the screen, i.e. all widgets read their data again
+register | $register(email, password) | Creates a Firebase account and sends the confirmation link (login page)
 reload | $reload() | reloads the browser page
-setActiveStep | $setActiveStep(i) | Sets the current step of any stepper widget on the page
+resetPassword | $resetPassword(email) | Sends a Firebase password reset link (login page)
+rest | $rest(path, method?, body?) | Calls a platform REST path (/rest/...) with the user's session (GET by default). Use backend functions where available
 setVariable | $setVariable(key, value) | Sets variable key to value. The key value pair then becomes accessible via the context by other expressions
 sleep | $sleep(millisecs) | Sleep for x milliseconds
 speak | $speak(message, language?) | Text to speech
 sse | $sse(aiapp name, [{role, content}]) | Calls the AIApp function called aia with messages. Use only in the AIChat widget's onChat expression
-stepBack | $stepBack() | Sets back the current step of any stepper widget on the page
-stepForward | $stepForward() | Advances the current step of any stepper widget on the page
 stopSpeech | $stopSpeech() | Stop any text to speech that is still in progress
 translate | $translate(text) | Lookup the text in the translation file and return the match for the current locale
 
