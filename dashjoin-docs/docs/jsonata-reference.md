@@ -14,10 +14,10 @@ See [appendix JSONata](appendix-jsonata.md) for examples.
 
 Function | Syntax |  Returns
 ---|---|---
+acceptLegal | $acceptLegal() | Accepts the legal notice (cookie banner) and hides it
 alert | $alert(message) | Shows a modal alert message
 clearCache | $clearCache() | clears the HTTP cache - can be used in conjunction with expressions that trigger side effects on the backend
 confirm | $confirm(message) | Opens a confirm dialog. Returns true if confirmation was given, false otherwise
-acceptLegal | $acceptLegal() | Accepts the legal notice (cookie banner) and hides it
 dialog | $dialog({title, message, alert, schema, value, buttons}) | Shows a modal dialog with title and message and an optional form. The form is a JSON schema (see [Form Widgets](widget-reference.md#form-widgets)) which is pre-filled with value. The result of the call is defined as follows. If the dialog is closed, the result is undefined. If a button {"label": ..., "submit": true} is pressed, the form is checked and the result is the form's values. If any other button is pressed, the result is the button's value (for a string button: the string). Without buttons, the dialog shows OK. If alert is set to info / warning / error, the message is shown as an alert. The parameters inputs, options.alert, and type: submit of earlier versions are still supported
 getVariable | $getVariable(key) | Gets the value of the variable key. Note that this is similar to accessing variable.key in the context. The difference is that getVariable will get the last value set whereas variable.key gets the value when the expression started.
 log | $log(value) | logs value to the developer console
