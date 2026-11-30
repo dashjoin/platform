@@ -15,6 +15,8 @@ Webpage: <https://dashjoin.com/>
 
 Blog: <https://medium.com/@dashjoin>
 
+New in 8.0: a new user interface - see [Migrating to 8.0](migration.md)
+
 Training course slides: <https://download.dashjoin.com/training/platform.pdf>
 
 Video tutorials:

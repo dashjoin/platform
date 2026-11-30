@@ -675,3 +675,19 @@ QUARKUS_LOG_CATEGORY__COM_DASHJOIN_LAUNCH__LEVEL=DEBUG
   * Ability to run functions in elevated mode
   * Better support for App GIT branches
   * Introduced try / catch for JSONata
+
+### 8.0 (Dec 2026)
+
+* New User Interface (see [Migrating to 8.0](migration.md))
+  * Modern, faster UI that renders existing layouts unchanged
+  * Path based URLs (/page/Info instead of /#/page/Info)
+  * Layouts on a 12 column grid with Tailwind classes; app theme and dark mode via assets/theme.css
+  * New in-place layout editor with widget forms generated from the platform's widget definitions
+  * Configurable app frame (toolbar, sidebar, header) per page
+  * Login page and cookie banner defined as layouts
+  * Custom React widgets stored in the app and compiled in the browser (no build required)
+  * Editable tables, richer maps, and graph "find connection"
+  * App testing with @dashjoin/test
+* Platform
+  * Browser sessions with HttpOnly cookies and CSRF protection
+  * Widget definitions (widgets.json) as the basis for the layout editor, lint, and JSON schemas for Dashjoin Studio

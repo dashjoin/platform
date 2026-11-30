@@ -403,9 +403,9 @@ To do so, open the entry single-session on the system configuration page (/confi
 
 The newest login wins: if a user logs in on another device and thereby exceeds maxSessions,
 the oldest session is ended. On the next request, the user is logged out on that device and the login
-page shows the message "You were logged out because you logged in on another device".
-You can change this text via the key sessionReplaced in the i18n section of
-[logincfg.json](#minimalistic-logincfgjson-customization-example).
+page shows the message "You signed in on another device. Please sign in again to continue here.".
+You can change this text via the key dj.sessionReplaced in the i18n section of
+[logincfg.json](i18n.md#customizing-the-cookie-banner-and-login-screen).
 
 The sessions are tracked in the table user within the config database (field sessions).
 Only a hash of each session ID is stored, along with the creation time and the browser's user agent.
