@@ -21,16 +21,13 @@ import com.fasterxml.jackson.annotation.JsonIgnore;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.google.common.base.Preconditions;
 import com.google.common.collect.ImmutableMap;
-import jakarta.ws.rs.NotAuthorizedException;
+import jakarta.ws.rs.ForbiddenException;
 import jakarta.ws.rs.core.Context;
 import jakarta.ws.rs.core.SecurityContext;
 
 /**
  * abstract base class for all database implementations
  */
-@JsonSchema(required = {"djClassName", "name"}, layout = "vertical",
-    order = {"djClassName", "name", "comment", "title", "readRoles", "writeRoles"},
-    computed = "{ \"ID\": \"\\\"dj/\\\" & name\" }")
 public abstract class AbstractDatabase implements Database {
 
   private static final ObjectMapper objectMapper = new ObjectMapper();
@@ -43,7 +40,6 @@ public abstract class AbstractDatabase implements Database {
   /**
    * db name
    */
-  @JsonSchema(createOnly = true)
   public String name;
 
   public String comment;
@@ -63,8 +59,6 @@ public abstract class AbstractDatabase implements Database {
   /**
    * implementation class
    */
-  @JsonSchema(title = "Database Type", widget = "select", choicesVerb = "GET",
-      choicesUrl = "/rest/manage/getDatabases", jsonata = "name", displayWith = "localName")
   public String djClassName;
 
   /**
@@ -75,15 +69,11 @@ public abstract class AbstractDatabase implements Database {
   /**
    * roles that are allowed to read the database
    */
-  @JsonSchema(layout = "select", choicesUrl = "/rest/database/query/config/dj-roles-without-admin",
-      jsonata = "ID")
   public List<String> readRoles;
 
   /**
    * roles that are allowed to write the database
    */
-  @JsonSchema(layout = "select", choicesUrl = "/rest/database/query/config/dj-roles-without-admin",
-      jsonata = "ID")
   public List<String> writeRoles;
 
   /**
@@ -120,7 +110,7 @@ public abstract class AbstractDatabase implements Database {
 
       try {
         ACLContainerRequestFilter.check(sc, this, t);
-      } catch (NotAuthorizedException ex) {
+      } catch (ForbiddenException ex) {
         continue;
       }
 
@@ -503,7 +493,7 @@ public abstract class AbstractDatabase implements Database {
                 if (System.currentTimeMillis() - start > timeout)
                   return res;
             }
-      } catch (NotAuthorizedException ignore) {
+      } catch (ForbiddenException ignore) {
       }
     }
     return res;

@@ -767,6 +767,14 @@ CODE: {
   "widget" : "qrcode"
 }
 
+TITLE: json input
+DESCRIPTION: Edits any JSON value (lists, objects, ...) as text; the text is parsed when the form is submitted
+LANGUAGE: json
+CODE: {
+  "type" : "object",
+  "widget" : "json"
+}
+
 TITLE: Query with permissions
 DESCRIPTION: a query on database 'dj/northwind' called 'group', executable for the 'authenticated' role
 FILE: model/dj-query-catalog/group.json
@@ -1069,41 +1077,6 @@ CODE: {
   "backgroundImage" : "https://example.org/logo.jpg"
 }
 
-TITLE: theme
-DESCRIPTION: sets the UI theme. in this example, we set the primary and secondary color
-FILE: model/dj-config/theme.json
-LANGUAGE: json
-CODE: {
-  "ID" : "theme",
-  "map" : {
-    "palette.primary.main" : "#3d7dbc",
-    "palette.secondary.main" : "#3d7dbc"
-  }
-}
-
-TITLE: dark-theme
-DESCRIPTION: sets the UI dark theme. in this example, we set the primary and secondary color
-FILE: model/dj-config/dark-theme.json
-LANGUAGE: json
-CODE: {
-  "ID" : "theme",
-  "map" : {
-    "palette.primary.main" : "#3d7dbc",
-    "palette.secondary.main" : "#3d7dbc"
-  }
-}
-
-TITLE: sidenav-width-px
-DESCRIPTION: sets the sidenav width to 100px. 0 hides the sidenav
-FILE: model/dj-config/sidenav-width-px.json
-LANGUAGE: json
-CODE: {
-  "ID" : "authenticated",
-  "properties" : {
-    "sidenav-width-px" : "100"
-  }
-}
-
 TITLE: sidenav-open
 DESCRIPTION: sidenav is closed by default
 FILE: model/dj-config/sidenav-open.json
@@ -1156,6 +1129,15 @@ LANGUAGE: json
 CODE: {
   "ID" : "logo-url",
   "string" : "/assets/logo.svg"
+}
+
+TITLE: logo-text
+DESCRIPTION: specifies the app name to show in the toolbar (next to the logo-url image, or alone)
+FILE: model/dj-config/logo-text.json
+LANGUAGE: json
+CODE: {
+  "ID" : "logo-text",
+  "string" : "Northwind Traders"
 }
 
 TITLE: include-table-in-search
@@ -1216,24 +1198,6 @@ CODE: {
   }
 }
 
-TITLE: allow-dark-mode
-DESCRIPTION: disallow dark mode
-FILE: model/dj-config/allow-dark-mode.json
-LANGUAGE: json
-CODE: {
-  "ID" : "allow-dark-mode",
-  "boolean" : false
-}
-
-TITLE: base-theme
-DESCRIPTION: change the base theme
-FILE: model/dj-config/base-theme.json
-LANGUAGE: json
-CODE: {
-  "ID" : "base-theme",
-  "string" : "B&W"
-}
-
 TITLE: autocomplete-timeout-ms
 DESCRIPTION: sets the timeout for autocomplete queries to 1 second
 FILE: model/dj-config/autocomplete-timeout-ms.json
@@ -1253,12 +1217,13 @@ CODE: {
 }
 
 TITLE: single-session
-DESCRIPTION: Limits how many devices a user can be logged in on at the same time. The newest login wins: when a user exceeds maxSessions (default 1), the oldest session is logged out. Users in one of the exemptRoles (e.g. technical users or webhooks) are not restricted. The feature is off as long as no map is set
+DESCRIPTION: Limits how many devices a user can be logged in on at the same time. The newest login wins: when a user exceeds maxSessions (default 1), the oldest session is logged out. Users in one of the exemptRoles (e.g. technical users or webhooks) are not restricted. The feature is off as long as no value is set (type json)
 FILE: model/dj-config/single-session.json
 LANGUAGE: json
 CODE: {
   "ID" : "single-session",
-  "map" : {
+  "type" : "json",
+  "json" : {
     "maxSessions" : 1,
     "exemptRoles" : [ "webhook" ]
   }
@@ -1325,6 +1290,15 @@ CODE: {
   "map" : {
     "Home" : "Start"
   }
+}
+
+TITLE: label-columns
+DESCRIPTION: the record label of tables without dj-label: the first of these columns the table has; empty: the record's ID
+FILE: model/dj-config/label-columns.json
+LANGUAGE: json
+CODE: {
+  "ID" : "label-columns",
+  "list" : [ "name", "title", "label" ]
 }
 
 TITLE: confirm
@@ -1792,6 +1766,11 @@ TITLE: djLint
 DESCRIPTION: Scans the current app for errors and warnings
 LANGUAGE: jsonata
 CODE: $djLint()
+
+TITLE: djLint
+DESCRIPTION: Returns the findings as a list (each with the rule that reported it, its severity and the location in the file); rules can be switched off by ID
+LANGUAGE: jsonata
+CODE: $djLint({'format': 'json', 'ignore': ['unused']})
 
 TITLE: collectMetadata
 DESCRIPTION: Reconnects the database and picks up any schema changes
