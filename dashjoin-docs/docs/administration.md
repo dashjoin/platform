@@ -10,6 +10,69 @@ These settings are stored in the configuration database. For the open source ver
 in the model folder. In the docker container, this folder is located under /deployments/model. For locally installed
 systems, this folder can be found under USER_HOME/.dashjoin/model.
 
+## The Login Page
+
+The login page is configured via a file named ```/assets/logincfg.json``` in the app folder.
+It is the only configuration that can be read before the user is logged in. The file contains:
+
+```text
+{
+    "layout": { ... },                       // the login page as a widget layout (see below)
+    "defaultLocale": "en",                   // default I18N locale to use, choose "browser" to select the browser's preferred locale
+    "locales": ["en", "de"],                 // languages supported by the app; with more than one, a language picker is shown
+    "i18n": { ... },                         // texts and translations for the login page and the legal notice (see the I18N section)
+    "openIdConfigs": [],                     // OpenID provider configurations such as Entra ID, Okta, Keycloak, etc. (see below)
+    "emailLoginEnabled": false,              // without a layout: show the user / password form even if OpenID providers are configured - this can also be enabled by adding "?admin" to the login URL
+    "favicon": "/assets/images/favicon.svg", // the browser tab's icon (default: the Dashjoin icon)
+    "legalLayout": { ... }                   // the legal notice (cookie banner) as a widget layout, false for none (see the I18N section)
+}
+```
+
+The login page is a normal layout. Signing in is a button with a form whose action is the function $login(username, password):
+
+```json
+{
+  "layout": {
+    "widget": "page",
+    "class": "flex min-h-svh flex-col justify-center p-4 md:p-6",
+    "children": [
+      { "widget": "markdown", "class": "md:col-span-7", "markdown": "## Welcome\n\n![logo](/assets/images/logo.svg)" },
+      {
+        "widget": "button", "title": "Sign in", "class": "md:col-span-5", "text": "dj.signIn",
+        "schema": {
+          "type": "object",
+          "required": ["username", "password"],
+          "properties": {
+            "username": { "type": "string", "title": "dj.user", "autocomplete": "username", "class": "col-span-12" },
+            "password": { "type": "string", "title": "dj.password", "writeOnly": true, "autocomplete": "current-password", "class": "col-span-12" }
+          }
+        },
+        "onClick": "$login(form.username, form.password)"
+      }
+    ]
+  }
+}
+```
+
+$login signs in and returns to the page that required the login. A wrong password shows an error.
+Without a layout, the login page shows a default sign-in form. A layout without $login (or $loginWith) gets that form appended.
+The platform ships a logincfg.json with a default layout which you can use as a starting point.
+
+Since there is no session yet, nothing on the login page may need the backend: no queries, no expressions evaluated on the backend,
+no custom widgets from config/widget, and no translations from the configuration database.
+Use the widgets text, markdown, html, icon, container, expansion, toolbar, spacer, locale-switch, and dark-mode-switch,
+and buttons calling $login, $loginWith, $register, or $resetPassword.
+The app's style (assets/theme.css) applies to the login page as well.
+Example: [dashjoin-demo: logincfg.json](https://github.com/dashjoin/dashjoin-demo/blob/main/assets/logincfg.json)
+
+Apps created for earlier versions configure the login page via the keys signInTabText, icon, backgroundImage, primaryColor,
+providers, registrationEnabled, passwordResetEnabled, and guestLoginEnabled. If the file has no layout, a login page is created from these keys.
+
+### First-Time Setup
+
+On a platform without users, the login page shows the setup page instead of the sign-in form (also available under /setup).
+There, you choose a user name and password for the first admin user.
+
 ## Configuring OpenID
 
 The Dashjoin platform can be setup to delegate identity management to an OpenID provider such as Microsoft Azure AD (now Entra ID), Okta, Auth0 or Keycloak,
@@ -19,84 +82,50 @@ or social identity providers like Google, Github etc.
 
 The first step is to register the Dashjoin application in your OpenID management console.
 This [example](https://docs.microsoft.com/en-us/azure/active-directory/develop/quickstart-register-app) explains the process
-for Azure AD. Note that you will have to have a redirect URL such as "https://dashjoin-app.example.com/login" available.
+for Azure AD. Register the redirect URL "https://dashjoin-app.example.com/auth-callback" (or "https://dashjoin-app.example.com/rest/auth/oidc/callback" if you use the server flow, see below).
 
 ### Configuring the OpenID Provider in Dashjoin
 
-The Dashjoin login page can be configured via a configuration file named ```/assets/logincfg.json```.
-
-The default config is:
-
-```text
-{
-    "signInTabText": "My Dashjoin",          // text on the login page
-    "emailLoginEnabled": true,               // users can login with an email address or a local user (e.g. admin) - this setting can also be enabled by adding "?admin" to the login URL
-    "passwordResetEnabled": true,            // if emailLoginEnabled, the system offers the option to reset the user's password
-    "registrationEnabled": true,             // if emailLoginEnabled, users can register with an email address
-    "guestLoginEnabled": false,              // allows login with user guest@dashjoin.com (this user must be assigned a suitable role in the tenant user page), if this is the only login option, users are automatically logged in as guests
-    "providers": "google",                   // space-separated list of identity providers like twitter, github, facebook, and google - currently, only google is supported
-    "backgroundImage": "assets/images/brand-bg.svg", // URL of the background image to display
-    "openIdConfigs": [],                     // OpenID provider configurations such as O365, Keycloak, etc.
-    "defaultLocale": "en",                   // default I18N locale to use, choose "browser" to select the browser's preferred locale,
-    "locales": ["en", "de"],                 // languages supported by the platform
-    "layout": { ... }                        // the login page as a widget layout (new UI): sign-in, password reset, registration, Google
-}
-```
-
-The look of the login page and the app (colors, fonts, the class ```brand-bg``` for the background image)
-is defined in ```/assets/theme.css```. The platform ships a default; an app replaces it with its own
-```assets/theme.css```.
-
-Further config fields are:
-
-```text
-{
-    "i18n": ...                              // texts and translations for the login screen and cookie banner (see I18N section for more information)
-    "autoLogin": ...                         // auto login settings (see section for details)
-    "primaryColor": "#......"                // primary color for theming to make sure the login page uses the same color as the theme defined in the system config
-}
-```
-
-The information you gathered from registering your application in the previous step can be added in the openIdConfigs array as shown in the 
+The information you gathered from registering your application in the previous step can be added in the openIdConfigs array of logincfg.json as shown in the
 following Azure AD example:
 
 ```json
 {
     ...
     "openIdConfigs": [
-        { 
-            "domain": "dashjoin.com", 
-            "name": "Dashjoin Example.com", 
-            "logo": "/favicon.ico", 
-            "config": { 
-                "issuer": "https://login.microsoftonline.com/.../v2.0", 
-                "clientId": "...", 
-                "redirectUri": "https://dashjoin-app.example.com/", 
-                "scope": "openid profile email", 
-                "requestAccessToken": false, 
-                "strictDiscoveryDocumentValidation": false 
-            } 
+        {
+            "name": "Company SSO",
+            "config": {
+                "issuer": "https://login.microsoftonline.com/.../v2.0",
+                "clientId": "...",
+                "scope": "openid profile email"
+            }
         }
-    ]
+    ],
+    "layout": {
+        "widget": "page",
+        "children": [
+            { "widget": "button", "text": "Sign in with Company SSO", "onClick": "$loginWith('Company SSO')" }
+        ]
+    }
 }
 ```
 
 This config fields are defined as follows:
 
-* Domain: the domain the application is running on
-* Name: Application name in the IDM
-* Logo: Absolute or relative URL to the IDM logo to be displayed on the login screen
-* Issuer: URL / UUID of the IDM issuing authorizations
-* Client ID: ID of the registered application in the IDM
-* Redirect URI: URL of the Dashjoin application
-Important: previously this required a link to /login, this does not work anymore. Use the root URL
-* Scopes: scopes are used by an application during authentication to authorize access to a user's details
-* Request Access Token: obtain an Access Token, an ID Token, and optionally a Refresh Token
-* Strict Discovery Document Validation: ensure that all of the endpoints provided via the ID Provider discovery document share the same base URL as the issuer parameter
+* name: the name of the provider, used by $loginWith(name)
+* issuer: URL of the IDM issuing authorizations
+* clientId: ID of the registered application in the IDM
+* scope: scopes are used by an application during authentication to authorize access to a user's details
+* flow: "spa-pkce" (default): the provider redirects to /auth-callback and the browser redeems the code with its PKCE verifier (the provider's token endpoint must allow CORS).
+  "server": the platform redeems the code itself (register /rest/auth/oidc/callback as the redirect URL)
+* customEndSessionUri: logout URL of the provider, if the provider does not publish one (e.g. auth0)
 
-You can configure multiple OpenID providers:
+Only issuer and clientId are required. The platform builds the redirect URL from its own address, so the fields redirectUri and postLogoutRedirectUri of earlier versions are ignored.
+Either way, the result is the platform's session, and the app continues on the page that required signing in.
+Signing out also ends the session at the provider.
 
-![Login with multiple OpenID providers](assets/openid.png)
+Without a layout, the login page shows a button for every provider. The user / password form is only shown if emailLoginEnabled is true, or if the URL has "?admin" (to allow a local admin to log in if the OpenID login fails).
 
 ### Creating and Assigning Application Roles
 
@@ -133,47 +162,6 @@ Note that the current working directory depends on the OS and the way the platfo
 
 The locations on different operating systems are listed in the sections "Installed Dashjoin application", "Dashjoin container", and "Dashjoin PaaS Cloud" further below.
 
-### Multifactor authentication (MFA)
-
-To use MFA, configure an OpenID provider or a social identity provider that has MFA enabled.
-
-Optionally auto login can be used to reduce the number of clicks for the user to log in.
-
-
-### Use auto login to OpenID or a social identity provider
-
-Important to know: 
-Auto login does not automatically log in the user, but forwards to the social or OpenID login dialog automatically for a seamless user experience.
-
-This is useful if you use an OpenID provider for the organization (i.e. Okta or AzureAD or Keycloak) or a social provider (like Google) and do not want the users to use the integrated identity mechanisms.
-
-Settings:
-
-```
-  "autoLogin": {
-    "timeout": <timeout in milliseconds>,
-    "target": <optional target, defaults to first configured OpenID>
-  }
-```
-
-Examples:
-
-```
-  "autoLogin": { "timeout": 2000 }
-```
-Automatically forwards to the first configured OpenID provider after 2 seconds.
-
-```
-  "autoLogin": { "timeout": 5000, "target": {"key": 1} }
-```
-Automatically forwards to the second OpenID provider after 5 seconds.
-
-```
-  "autoLogin": { "timeout": 0, "target": {"provider": "google"} }
-```
-Automatically forwards to Google social identity login.
-
-
 #### Installed Dashjoin application
 
 
@@ -208,22 +196,10 @@ docker run --rm -p 8080:8080 -v /my/path/to/logincfg.json:/deployments/META-INF/
 
 [please send an email](https://dashjoin.com/#contact) to request the change.
 
+### Multifactor authentication (MFA)
 
-### Minimalistic logincfg.json customization example
+To use MFA, configure an OpenID provider or a social identity provider that has MFA enabled.
 
-The following example only enables email / local user login. Since providers, openIdConfigs, passwordResetEnabled, and registrationEnabled are omitted, social and OpenID login, password reset, and user registration are disabled.
-
-Note: the defaults shown above are the contents of the logincfg.json file that ships with the platform. If you provide your own file, any boolean setting or provider list you omit is treated as disabled.
-
-```json
-{
-    "emailLoginEnabled": true
-}
-```
-
-With this config the login dialog will look similar to this:
-
-![Login with minimalistic config](assets/logincfg_mini.png)
 
 ## Query / Expression Performance
 
@@ -313,7 +289,7 @@ The system configuration page (/config/dj-config) allows defining some UI settin
 * label-columns: Record label of tables without dj-label: the first of these columns the table has; empty: the ID
 
 Colors, fonts, the corner radius, the width of the side navigation, and dark mode support are not settings.
-They are defined in the app's `assets/theme.css` file.
+They are defined in the app's `assets/theme.css` file (see below).
 
 Note that these customizations can be overwritten or applied to roles also.
 If you'd like to change the homepage for role authenticated only, navigate to /config/dj-role/authenticated
@@ -323,6 +299,62 @@ The customizations can also be applied to an individual OpenID user only via the
 If you'd like to change the homepage for user joe@example.org, navigate to
 /config/tenantusers/joe%40example.org and again use the properties field.
 
+### Theme
+
+The app's look is defined in one file: assets/theme.css in the app folder. The UI loads it at startup (before login, so the login page has the same style)
+and again when the browser window gets the focus, so changes show up without a reload. No build is required.
+If the file is missing, the platform's default style applies.
+
+The file has two parts. First, design tokens: CSS variables for colors, the corner radius, the font, and the width of the side navigation,
+in `:root { ... }` for light mode and `:root.dark { ... }` for dark mode.
+All components use these variables, so changing --primary changes every element that uses the primary color:
+
+```css
+:root      { --primary: #1976d2; --radius: 4px; --dj-font: Roboto, Helvetica, Arial, sans-serif; --sidebar-width: 16rem; }
+:root.dark { --primary: #90caf9; --background: #121212; }
+```
+
+The available variables include --background, --foreground, --primary, --primary-foreground, --secondary, --muted, --muted-foreground,
+--accent, --destructive, --border, --input, --ring, --card, and --radius. Any CSS color can be used.
+
+Second, component styles for what a variable cannot express (shadows, button text, the app bar).
+These rules may only use the following stable hooks, never the CSS class names of the UI (they change between versions):
+
+Hook | Element
+---|---
+`[data-slot=button]` with `[data-variant=default \| outline \| ghost \| secondary \| destructive \| link]` | buttons
+`[data-slot=card]`, `card-header`, `card-title`, `card-content` | cards
+`[data-slot=input]`, `select`, `textarea`, `label`, `table`, `badge` | form fields, tables
+`[data-slot=app-header]`, `app-sidebar`, `app-main`, `app-user` | the app frame
+`[data-slot=login]` | the login page
+`section[data-widget=chart]`, `section[data-title="..."]` | one widget in a layout
+`[data-widget=table] [data-column=FREIGHT]` | one column of a table
+`.dark` | dark mode (on the html element)
+
+For example, the following rules give the app a Material look: cards with shadows instead of borders, uppercase buttons, and a blue app bar:
+
+```css
+[data-slot=button] { text-transform: uppercase; letter-spacing: .02857em; font-weight: 500; }
+[data-slot=card] { border: 0; box-shadow: 0 2px 1px -1px rgb(0 0 0 / .2), 0 1px 1px rgb(0 0 0 / .14), 0 1px 3px rgb(0 0 0 / .12); }
+[data-slot=app-header] { background: var(--primary); color: var(--primary-foreground); }
+```
+
+Example: [dashjoin-demo: theme.css](https://github.com/dashjoin/dashjoin-demo/blob/main/assets/theme.css)
+
+To ship a font, put the font files into assets/fonts and add an @font-face rule.
+
+### Dark Mode
+
+The app supports dark mode if its theme.css declares the standard color-scheme property, next to the dark colors:
+
+```css
+:root { color-scheme: light dark; }
+```
+
+The mode is then the user's choice from the dark mode switch in the toolbar, or the operating system's preference.
+Without it, the app stays light and the switch is hidden.
+The settings allow-dark-mode and allowDarkMode (logincfg.json) of earlier versions are still supported.
+
 ### Adding static assets to the app
 
 Static assets like images, logos, movies, and other files required by your application can be placed in the ```/assets```folder.
@@ -331,6 +363,7 @@ The assets are accessible in the running application as ```http(s)://<app url>/a
 
 By definition, access to static assets does not require login, so they are always readable / publicly accessible.
 Do not place any confidential data in the assets folder.
+Always reference assets with absolute URLs, e.g. /assets/images/logo.svg, in markdown (`![logo](/assets/images/logo.svg)`) as well as in code.
 
 When working with version control tools (i.e. git), assets can be maintained along with all other app resources under revision control.
 
