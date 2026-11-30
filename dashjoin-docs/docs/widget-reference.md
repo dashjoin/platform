@@ -871,4 +871,4 @@ The following widgets of earlier versions are still read, but should no longer b
 * actionTable: shown as a table widget whose properties are the table's actions
 * datagrid: shown as an editable table widget (its columns become the table's columns and schema, idColumn its key)
 
-The widgets input, layout-switch, activity-status, and spreadsheet are ignored.
+The widget activity-status is ignored. The widgets input, layout-switch, and spreadsheet are no longer supported (see [Migrating to 8.0](migration.md)).

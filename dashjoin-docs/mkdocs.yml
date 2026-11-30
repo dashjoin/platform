@@ -42,6 +42,7 @@ nav:
   - 'installation.md'
   - 'administration.md'
   - 'development-production.md'
+  - Migrating to 8.0: 'migration.md'
   - Security and Access Control: 'security.md'
   - 'support-matrix.md'
   - 'api.md'
