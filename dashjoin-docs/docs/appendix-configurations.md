@@ -92,8 +92,7 @@ sqlite database definition with a foreign key pointing to the CUSTOMERS table in
     "REQUESTS" : {
       "properties" : {
         "customer" : {
-          "ref" : "dj/northwind/CUSTOMERS/CUSTOMER_ID",
-          "displayWith" : "fk"
+          "ref" : "dj/northwind/CUSTOMERS/CUSTOMER_ID"
         }
       }
     }
@@ -117,8 +116,7 @@ postgres database definition with an array of foreign keys pointing to the CUSTO
           "type" : "array",
           "items" : {
             "ref" : "dj/northwind/CUSTOMERS/CUSTOMER_ID",
-            "type" : "string",
-            "displayWith" : "fk"
+            "type" : "string"
           }
         }
       }
@@ -237,6 +235,42 @@ Configures an SMTP server
     "mail.smtp.port" : "25"
   },
   "username" : "user",
+  "password" : "DJ1#\btW06MCaBJjnRvgvGgTaTpQ=="
+}
+```
+### Email
+Sends email via Office 365 using OAuth2 (XOAUTH2) with the OAuth2Credentials function 'o365'
+```json
+{
+  "djClassName" : "org.dashjoin.function.Email",
+  "ID" : "email-o365",
+  "type" : "write",
+  "server" : "office365",
+  "username" : "invoices@example.com",
+  "oauth" : "o365"
+}
+```
+### EmailInbox
+Reads the Office 365 mailbox invoices@example.com via IMAP. Call with $call('inbox', {'unread': true}) to list unread messages
+```json
+{
+  "djClassName" : "org.dashjoin.function.EmailInbox",
+  "ID" : "inbox",
+  "type" : "read",
+  "server" : "office365",
+  "username" : "invoices@example.com",
+  "oauth" : "o365"
+}
+```
+### OAuth2Credentials
+OAuth2 client credentials of a Microsoft Entra ID app registration used to access Office 365 mailboxes
+```json
+{
+  "djClassName" : "org.dashjoin.function.OAuth2Credentials",
+  "ID" : "o365",
+  "provider" : "microsoft",
+  "tenant" : "example.onmicrosoft.com",
+  "username" : "00000000-0000-0000-0000-000000000000",
   "password" : "DJ1#\btW06MCaBJjnRvgvGgTaTpQ=="
 }
 ```

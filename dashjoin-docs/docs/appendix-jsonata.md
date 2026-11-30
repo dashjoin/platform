@@ -1,5 +1,14 @@
 # Appendix: JSONata function library
 ## Frontend
+### acceptLegal
+accepts the legal notice (cookie banner) and hides it. Used by the button of a custom legalLayout
+```
+$acceptLegal()
+```
+Sample output: 
+```json
+null
+```
 ### alert
 Shows a model popup with a message
 ```
@@ -28,19 +37,22 @@ Sample output:
 true
 ```
 ### dialog
-Shows a dialog to enter 'to' and 'text'. If the user submits via 'ok', an object with these fields is returned
+Shows a dialog with a form to enter 'to' and 'content'. If the user submits via 'ok', an object with these fields is returned. alert shows the message as an info / warning / error
 ```
 $dialog({
-  'title':'Send Message', 
-  'message':'Please enter your message', 
-  'inputs':['to', 'content'], 
-  'buttons':[{'label':'ok', 'type':'submit'},'cancel'], 
-  'options':{'alert':'info'}
+  'title': 'Send Message',
+  'message': 'Please enter your message',
+  'alert': 'info',
+  'schema': {'type': 'object', 'properties': {'to': {'type': 'string', 'format': 'email'}, 'content': {'type': 'string', 'widget': 'textarea'}}},
+  'buttons': [{'label': 'ok', 'submit': true}, 'cancel']
 })
 ```
 Sample output: 
 ```json
-null
+{
+  "to" : "joe@example.org",
+  "content" : "Hi!"
+}
 ```
 ### getVariable
 Reads a browser session variable
@@ -60,6 +72,24 @@ Sample output:
 ```json
 null
 ```
+### login
+signs in as a local user. Used by the sign-in button of the login page layout (logincfg.json)
+```
+$login(form.username, form.password)
+```
+Sample output: 
+```json
+null
+```
+### loginWith
+signs in with the OpenID provider of that name in logincfg.json openIdConfigs, or with a Firebase provider like google
+```
+$loginWith('Company SSO')
+```
+Sample output: 
+```json
+null
+```
 ### navigate
 points the browser to the URL
 ```
@@ -70,9 +100,18 @@ Sample output:
 null
 ```
 ### navigate
-scrolls the page to the DOM element with the given id. In this case, we scroll to the widget that has the title 'Top'
+navigates to a page of the app
 ```
-$navigate({'id': 'dj-Top'})
+$navigate('/page/Info')
+```
+Sample output: 
+```json
+null
+```
+### navigate
+opens the page of a record
+```
+$navigate({'database': 'northwind', 'table': 'EMPLOYEES', 'pk': [2]})
 ```
 Sample output: 
 ```json
@@ -99,6 +138,21 @@ Sample output:
 ```json
 null
 ```
+### progress
+shows a progress bar while processing a list. value / max is the progress, detail a second line under the message
+```
+(
+  $rows := [1..5];
+  $rows.(
+    $progress({'message': 'processing', 'detail': 'row ' & $, 'value': $, 'max': $count($rows)});
+    $sleep(500)
+  )
+)
+```
+Sample output: 
+```json
+null
+```
 ### prompt
 Prompts the user for an input. Returns the input or undefined if the prompt is cancelled
 ```
@@ -112,9 +166,18 @@ Sample output:
 "Joe"
 ```
 ### refresh
-refreshes the screen just (just like hitting the refresh icon in the toolbar)
+refreshes the screen, i.e. all widgets read their data again (call it after changing data)
 ```
 $refresh()
+```
+Sample output: 
+```json
+null
+```
+### register
+creates a Firebase account and sends the confirmation link (login page)
+```
+$register(form.email, form.password)
 ```
 Sample output: 
 ```json
@@ -129,10 +192,19 @@ Sample output:
 ```json
 null
 ```
-### setActiveStep
-Sets the current step of any stepper widget on the page
+### resetPassword
+sends a Firebase password reset link (login page)
 ```
-$setActiveStep(1)
+$resetPassword(form.email)
+```
+Sample output: 
+```json
+null
+```
+### rest
+calls a platform REST path with the user's session (GET unless a method is given). Use a backend function where one exists
+```
+$rest('/rest/ai/models').data.name
 ```
 Sample output: 
 ```json
@@ -174,24 +246,6 @@ Sample output:
 ```json
 null
 ```
-### stepBack
-Sets back the current step of any stepper widget on the page
-```
-$stepBack()
-```
-Sample output: 
-```json
-null
-```
-### stepForward
-Advances the current step of any stepper widget on the page
-```
-$stepForward()
-```
-Sample output: 
-```json
-null
-```
 ### stopSpeech
 stops any text to speech that's in progress
 ```
@@ -204,11 +258,11 @@ null
 ### translate
 Lookup the text in the translation file and return the match for the current locale
 ```
-$translate('ra.action.select_all_button')
+$translate('dj.save')
 ```
 Sample output: 
 ```json
-"Select all"
+"Save"
 ```
 ## Backend
 ### adHocQuery

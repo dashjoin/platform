@@ -35,9 +35,9 @@
     ],
     "dialog": [
         {
-            "description": "Shows a dialog to enter 'to' and 'text'. If the user submits via 'ok', an object with these fields is returned",
-            "code": "$dialog({\n  'title':'Send Message', \n  'message':'Please enter your message', \n  'inputs':['to', 'content'], \n  'buttons':[{'label':'ok', 'type':'submit'},'cancel'], \n  'options':{'alert':'info'}\n})",
-            "oputput": {
+            "description": "Shows a dialog with a form to enter 'to' and 'content'. If the user submits via 'ok', an object with these fields is returned. alert shows the message as an info / warning / error",
+            "code": "$dialog({\n  'title': 'Send Message',\n  'message': 'Please enter your message',\n  'alert': 'info',\n  'schema': {'type': 'object', 'properties': {'to': {'type': 'string', 'format': 'email'}, 'content': {'type': 'string', 'widget': 'textarea'}}},\n  'buttons': [{'label': 'ok', 'submit': true}, 'cancel']\n})",
+            "output": {
                 "to": "joe@example.org",
                 "content": "Hi!"
             }
@@ -51,7 +51,7 @@
     ],
     "refresh": [
         {
-            "description": "refreshes the screen just (just like hitting the refresh icon in the toolbar)",
+            "description": "refreshes the screen, i.e. all widgets read their data again (call it after changing data)",
             "code": "$refresh()"
         }
     ],
@@ -67,8 +67,12 @@
             "code": "$navigate('http://dashjoin.com')"
         },
         {
-            "description": "scrolls the page to the DOM element with the given id. In this case, we scroll to the widget that has the title 'Top'",
-            "code": "$navigate({'id': 'dj-Top'})"
+            "description": "navigates to a page of the app",
+            "code": "$navigate('/page/Info')"
+        },
+        {
+            "description": "opens the page of a record",
+            "code": "$navigate({'database': 'northwind', 'table': 'EMPLOYEES', 'pk': [2]})"
         }
     ],
     "clearCache": [
@@ -81,6 +85,10 @@
         {
             "description": "shows a progress indicator with the message 'working...' for 1 second until the expression execution completes",
             "code": "(\n  $progress({'message':'working...'});\n  $sleep(1000)\n)"
+        },
+        {
+            "description": "shows a progress bar while processing a list. value / max is the progress, detail a second line under the message",
+            "code": "(\n  $rows := [1..5];\n  $rows.(\n    $progress({'message': 'processing', 'detail': 'row ' & $, 'value': $, 'max': $count($rows)});\n    $sleep(500)\n  )\n)"
         }
     ],
     "sleep": [
@@ -104,8 +112,8 @@
     "translate": [
         {
             "description": "Lookup the text in the translation file and return the match for the current locale",
-            "code": "$translate('ra.action.select_all_button')",
-            "output": "Select all"
+            "code": "$translate('dj.save')",
+            "output": "Save"
         }
     ],
     "sse": [
@@ -120,22 +128,40 @@
             "code": "$log('browser')"
         }
     ],
-    "setActiveStep": [
+    "login": [
         {
-            "description": "Sets the current step of any stepper widget on the page",
-            "code": "$setActiveStep(1)"
+            "description": "signs in as a local user. Used by the sign-in button of the login page layout (logincfg.json)",
+            "code": "$login(form.username, form.password)"
         }
     ],
-    "stepForward": [
+    "loginWith": [
         {
-            "description": "Advances the current step of any stepper widget on the page",
-            "code": "$stepForward()"
+            "description": "signs in with the OpenID provider of that name in logincfg.json openIdConfigs, or with a Firebase provider like google",
+            "code": "$loginWith('Company SSO')"
         }
     ],
-    "stepBack": [
+    "register": [
         {
-            "description": "Sets back the current step of any stepper widget on the page",
-            "code": "$stepBack()"
+            "description": "creates a Firebase account and sends the confirmation link (login page)",
+            "code": "$register(form.email, form.password)"
+        }
+    ],
+    "resetPassword": [
+        {
+            "description": "sends a Firebase password reset link (login page)",
+            "code": "$resetPassword(form.email)"
+        }
+    ],
+    "acceptLegal": [
+        {
+            "description": "accepts the legal notice (cookie banner) and hides it. Used by the button of a custom legalLayout",
+            "code": "$acceptLegal()"
+        }
+    ],
+    "rest": [
+        {
+            "description": "calls a platform REST path with the user's session (GET unless a method is given). Use a backend function where one exists",
+            "code": "$rest('/rest/ai/models').data.name"
         }
     ]
 }

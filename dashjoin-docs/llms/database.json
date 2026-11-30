@@ -53,8 +53,7 @@
                     "REQUESTS": {
                         "properties": {
                             "customer": {
-                                "ref": "dj/northwind/CUSTOMERS/CUSTOMER_ID",
-                                "displayWith": "fk"
+                                "ref": "dj/northwind/CUSTOMERS/CUSTOMER_ID"
                             }
                         }
                     }
@@ -78,8 +77,7 @@
                                 "type": "array",
                                 "items": {
                                     "ref": "dj/northwind/CUSTOMERS/CUSTOMER_ID",
-                                    "type": "string",
-                                    "displayWith": "fk"
+                                    "type": "string"
                                 }
                             }
                         }

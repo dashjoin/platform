@@ -38,7 +38,7 @@ TITLE: display widget showing link
 DESCRIPTION: Used to visualize the result of any jsonata expression. Here, we display a link to a record in the database
 LANGUAGE: json
 CODE: {
-  "display" : "{'database': 'northwind', 'table': 'EMPLOYEES', 'pk1':2}",
+  "display" : "{'database': 'northwind', 'table': 'EMPLOYEES', 'pk': [2]}",
   "widget" : "display"
 }
 
@@ -67,10 +67,10 @@ CODE: {
 }
 
 TITLE: display widget showing a hyperlink
-DESCRIPTION: absolute or relative links to another page in the app are specified without the 'slash hash' part of the URL - for instance, the href 'Info' or '/page/Info' links to the Info page
+DESCRIPTION: links to another page in the app are app paths - for instance, the href '/page/Info' links to the Info page (classic '/#/page/Info' links still work)
 LANGUAGE: json
 CODE: {
-  "display" : "{'href':'/#/page/Home', 'label':'Home'}",
+  "display" : "{'href':'/page/Home', 'label':'Home'}",
   "widget" : "display"
 }
 
@@ -83,7 +83,7 @@ CODE: {
   "layout" : {
     "widget" : "page",
     "children" : [ {
-      "display" : "{'database': 'northwind', 'table': 'EMPLOYEES', 'pk1':2}",
+      "display" : "{'database': 'northwind', 'table': 'EMPLOYEES', 'pk': [2]}",
       "widget" : "display"
     } ]
   }
@@ -141,11 +141,27 @@ CODE: {
   "widget" : "display"
 }
 
-TITLE: card widget
-DESCRIPTION: The card widget shows its children within a card
+TITLE: display widget with formats and icons
+DESCRIPTION: the schema describes how the keys of an object (or the columns of a table via items.properties) are shown: title, icon, format (uri, email, date, date-time, time, currency:EUR, percent, number:2), contentMediaType image/... and options
 LANGUAGE: json
 CODE: {
-  "widget" : "card"
+  "widget" : "display",
+  "display" : "{'total': 1234.5, 'since': '2024-01-15', 'web': 'https://dashjoin.com'}",
+  "schema" : {
+    "properties" : {
+      "total" : {
+        "format" : "currency:EUR",
+        "icon" : "payments"
+      },
+      "since" : {
+        "format" : "date",
+        "title" : "Customer since"
+      },
+      "web" : {
+        "format" : "uri"
+      }
+    }
+  }
 }
 
 TITLE: container widget for authenticated role
@@ -176,6 +192,35 @@ CODE: {
   } ]
 }
 
+TITLE: container widget on a card
+DESCRIPTION: Shows its children on a card. Any widget can be shown on a card with 'card': true
+LANGUAGE: json
+CODE: {
+  "widget" : "container",
+  "card" : true,
+  "title" : "My card",
+  "children" : [ {
+    "widget" : "text",
+    "text" : "Hello"
+  } ]
+}
+
+TITLE: container widgets side by side
+DESCRIPTION: Widgets are placed on a 12 column grid. The class md:col-span-6 makes a widget take half the width from medium screens up (on phones, all widgets are full width)
+LANGUAGE: json
+CODE: {
+  "widget" : "page",
+  "children" : [ {
+    "widget" : "text",
+    "text" : "left",
+    "class" : "md:col-span-6"
+  }, {
+    "widget" : "text",
+    "text" : "right",
+    "class" : "md:col-span-6"
+  } ]
+}
+
 TITLE: expansion widget shows children in an expansion panel
 DESCRIPTION: Provides a logical container for its children and shows them in an expansion panel
 LANGUAGE: json
@@ -185,19 +230,19 @@ CODE: {
 }
 
 TITLE: stepper widget displays its children as a wizard
-DESCRIPTION: allows stepping through its children. It displays the step number and title along with the child at the current step position
+DESCRIPTION: shows its children as the steps of a wizard. The step shown (from 0) is the session variable step, which the children set with $setVariable
 LANGUAGE: json
 CODE: {
   "widget" : "stepper",
   "children" : [ {
     "title" : "One",
     "text" : "Next",
-    "print" : "$stepForward()",
+    "onClick" : "$setVariable('step', variable.step + 1)",
     "widget" : "button"
   }, {
-    "text" : "Back",
     "title" : "Two",
-    "print" : "$stepBack()",
+    "text" : "Back",
+    "onClick" : "$setVariable('step', variable.step - 1)",
     "widget" : "button"
   } ]
 }
@@ -218,12 +263,12 @@ DESCRIPTION: shows a button to trigger an action with an optional set of inputs.
 LANGUAGE: json
 CODE: {
   "widget" : "button",
-  "print" : "form.name",
+  "onClick" : "form.name",
   "schema" : {
     "type" : "object",
     "properties" : {
       "name" : {
-        "widget" : "string"
+        "type" : "string"
       }
     }
   }
@@ -234,17 +279,45 @@ DESCRIPTION: schemaExpression is an expression that computes JSON Schema which i
 LANGUAGE: json
 CODE: {
   "schemaExpression" : "{'properties':{'name': {'type':'string'}}}",
-  "print" : "form.name",
+  "onClick" : "form.name",
   "widget" : "button"
 }
 
 TITLE: button widget: show a form field conditionally
-DESCRIPTION: schemaExpression is an expression that computes JSON Schema which in turn defines the form fields dynamically: The 'type' field is defined as the switch. Other fields can specify 'case' with the type value of when they are shown
+DESCRIPTION: oneOf defines fields that depend on the value of a discriminator field ('type'). Each branch names its value with const. The form shows the discriminator as a select and the fields of the matching branch
 LANGUAGE: json
 CODE: {
   "widget" : "button",
-  "print" : "form",
-  "schemaExpression" : "{'switch':'type', 'properties': {'type': {'widget': 'select', 'options':'[\"circle\"]'}, 'radius': {'case': 'circle'}}}"
+  "onClick" : "form",
+  "schema" : {
+    "type" : "object",
+    "properties" : {
+      "type" : {
+        "type" : "string"
+      }
+    },
+    "oneOf" : [ {
+      "title" : "Circle",
+      "properties" : {
+        "type" : {
+          "const" : "circle"
+        },
+        "radius" : {
+          "type" : "number"
+        }
+      }
+    }, {
+      "title" : "Square",
+      "properties" : {
+        "type" : {
+          "const" : "square"
+        },
+        "side" : {
+          "type" : "number"
+        }
+      }
+    } ]
+  }
 }
 
 TITLE: button widget: computing select options
@@ -252,36 +325,73 @@ DESCRIPTION: The button form has a select field to input 'id'. The select option
 LANGUAGE: json
 CODE: {
   "widget" : "button",
-  "print" : "form.field",
+  "onClick" : "form.id",
   "schema" : {
     "type" : "object",
     "properties" : {
       "id" : {
         "widget" : "select",
-        "options" : "$all('northwind', 'EMPLOYEES').{'value':EMPLOYEE_ID, 'name': LAST_NAME}"
+        "options" : "$all('northwind', 'EMPLOYEES').{'value': EMPLOYEE_ID, 'label': LAST_NAME}"
       }
     }
   }
 }
 
-TITLE: button widget: JavaScript expressions
-DESCRIPTION: Expressions that start with // JavaScript can use JavaScript. This example triggers a file download
+TITLE: button widget: foreign key field
+DESCRIPTION: ref makes the field hold the key of a record: it shows the records' labels and searches the table while typing
 LANGUAGE: json
 CODE: {
   "widget" : "button",
-  "print" : "// JavaScript\nvar blob = new Blob(['Hello, world!'], {type: 'text/plain;charset=utf-8'});\nsaveAs(blob, 'hello world.txt');"
+  "onClick" : "$read('northwind', 'EMPLOYEES', form.employee)",
+  "schema" : {
+    "type" : "object",
+    "properties" : {
+      "employee" : {
+        "type" : "integer",
+        "ref" : "dj/northwind/EMPLOYEES/EMPLOYEE_ID"
+      }
+    }
+  }
 }
 
-TITLE: button widget: JavaScript expressions
-DESCRIPTION: Expressions that start with // JavaScript can use JavaScript. This example calls the $read() function and returns the result
+TITLE: button widget: form layout and validation
+DESCRIPTION: fields are placed on a 12 column grid via class. required lists the mandatory fields. writeOnly hides the input
 LANGUAGE: json
 CODE: {
   "widget" : "button",
-  "print" : "// JavaScript\nreturn await read('sqlite', 'REQUESTS', 1)"
+  "onClick" : "form",
+  "schema" : {
+    "type" : "object",
+    "required" : [ "user" ],
+    "properties" : {
+      "user" : {
+        "type" : "string",
+        "class" : "md:col-span-6"
+      },
+      "password" : {
+        "type" : "string",
+        "writeOnly" : true,
+        "class" : "md:col-span-6"
+      },
+      "email" : {
+        "type" : "string",
+        "format" : "email"
+      }
+    }
+  }
+}
+
+TITLE: button widget: confirmation and refresh
+DESCRIPTION: asks before running, changes data, and makes all widgets read their data again
+LANGUAGE: json
+CODE: {
+  "widget" : "button",
+  "text" : "Delete requests",
+  "onClick" : "$confirm('Delete all requests?') ? ($adHocQuery('sqlite', 'delete from REQUESTS'); $refresh(); 'deleted')"
 }
 
 TITLE: create widget
-DESCRIPTION: Shows a form on the database table page to create a new database record
+DESCRIPTION: Shows a form on the database table page to create a new database record. columns lists the fields shown (in this order), schema adds hints per field over the table's metadata
 LANGUAGE: json
 CODE: {
   "name" : "sqlite",
@@ -294,16 +404,12 @@ CODE: {
         "widget" : "page",
         "children" : [ {
           "widget" : "create",
+          "columns" : [ "ID", "name", "submitted" ],
           "schema" : {
-            "type" : "object",
             "properties" : {
-              "ID" : {
-                "ID" : "dj/sqlite/REQUESTS/ID",
-                "parent" : "dj/sqlite/REQUESTS",
-                "dbType" : "INTEGER",
-                "type" : "number",
-                "pkpos" : 0,
-                "createOnly" : true
+              "name" : {
+                "title" : "Request",
+                "widget" : "textarea"
               }
             }
           }
@@ -314,7 +420,7 @@ CODE: {
 }
 
 TITLE: edit widget
-DESCRIPTION: Shows a form on the instance page to edit or delete the instance
+DESCRIPTION: Shows a form on the instance page to edit or delete the instance. columns lists the fields shown (in this order), schema adds hints per field over the table's metadata
 LANGUAGE: json
 CODE: {
   "name" : "sqlite",
@@ -327,17 +433,12 @@ CODE: {
         "widget" : "page",
         "children" : [ {
           "widget" : "edit",
+          "columns" : [ "ID", "name", "submitted" ],
           "schema" : {
-            "type" : "object",
             "properties" : {
-              "ID" : {
-                "ID" : "dj/sqlite/REQUESTS/ID",
-                "parent" : "dj/sqlite/REQUESTS",
-                "dbType" : "INTEGER",
-                "type" : "number",
-                "pkpos" : 0,
-                "createOnly" : true,
-                "size" : 6
+              "name" : {
+                "title" : "Request",
+                "widget" : "textarea"
               }
             }
           }
@@ -356,21 +457,10 @@ CODE: {
     "type" : "object",
     "properties" : {
       "field" : {
-        "widget" : "number"
+        "type" : "number"
       }
     }
   }
-}
-
-TITLE: action table
-DESCRIPTION: Visualizes 'expression' as a table. The 'properties' field contains an object where the keys are button labels and the values contain actions to be performed when the button is pressed. The action expression gets the context passed which includes the selected objects in the 'selected' field
-LANGUAGE: json
-CODE: {
-  "expression" : "$all('sqlite', 'REQUESTS')",
-  "properties" : {
-    "print" : "selected.$echo($)"
-  },
-  "widget" : "actionTable"
 }
 
 TITLE: aichat widget
@@ -433,33 +523,31 @@ CODE: {
 }
 
 TITLE: chart widget
-DESCRIPTION: chart with style options (see ChartJS)
+DESCRIPTION: chart with Chart.js options, which are merged over the defaults (see https://www.chartjs.org/docs/latest/configuration/)
 LANGUAGE: json
 CODE: {
   "widget" : "chart",
   "query" : "orders-over-time",
   "database" : "northwind",
   "chart" : "bar",
-  "style" : {
-    "elements.bar.backgroundColor" : "green",
-    "plugins.title.text" : "Orders in February",
-    "plugins.title.display" : "true",
-    "scales.x.type" : "time",
-    "scales.x.min" : "1998-02-01",
-    "scales.x.max" : "1998-02-28"
+  "chartOptions" : {
+    "elements" : {
+      "bar" : {
+        "backgroundColor" : "green"
+      }
+    },
+    "plugins" : {
+      "title" : {
+        "display" : true,
+        "text" : "Orders in February"
+      }
+    },
+    "scales" : {
+      "y" : {
+        "min" : 0
+      }
+    }
   }
-}
-
-TITLE: datagrid widget
-DESCRIPTION: Displays the result of a JSONata expression as an editable table. We have callbacks ondelete (context 'id' contains the primary key of the row to be deleted), onchange (updatedRow contains the new value of the row), and oncreate (no context is given - in this example, the code computes a new unique primary key by running select max(id) from table)
-LANGUAGE: json
-CODE: {
-  "widget" : "datagrid",
-  "expression" : "$all('northwind', 'EMPLOYEES')",
-  "onchange" : "$update('northwind', 'EMPLOYEES', id, updatedRow)",
-  "ondelete" : "$delete('northwind', 'EMPLOYEES', id)",
-  "oncreate" : "$create('northwind', 'EMPLOYEES', {'EMPLOYEE_ID': $adHocQuery('northwind', 'select max(EMPLOYEE_ID)+1 as X from EMPLOYEES').X, 'LAST_NAME': ' ', 'FIRST_NAME': ' '})",
-  "idColumn" : "EMPLOYEE_ID"
 }
 
 TITLE: diagram widget
@@ -514,7 +602,7 @@ DESCRIPTION: Allows you to specify HTML. The context expression can be used to i
 LANGUAGE: json
 CODE: {
   "title" : "HTML Widgets",
-  "html" : "<html lang=\"en\"><style>.card {padding:2em;background:#fff;border-radius:1em;box-shadow:0 4px 12px rgba(0,0,0,.1);text-align:center}</style><body><div class=\"card\"><h1>Hello 👋</h1><p><a href='javascript:go()'>${context.x}</a></p></div></body></html>",
+  "html" : "<html lang=\"en\"><style>.card {padding:2em;background:#fff;border-radius:1em;box-shadow:0 4px 12px rgba(0,0,0,.1);text-align:center}</style><body><div class=\"card\"><h1>Hello 👋</h1><p><button onclick='go()'>${context.x}</button></p></div></body></html>",
   "context" : "{'x': 'Hello World!'}",
   "script" : "function go(){alert('Hi')}",
   "widget" : "html"
@@ -563,18 +651,19 @@ CODE: {
 }
 
 TITLE: mdxeditor widget
-DESCRIPTION: a WYSIWYG editor that can be extended with custom menus. 'properties' defines the actions, 'expression' defines the menu structure
+DESCRIPTION: a WYSIWYG markdown editor with actions in its toolbar. 'actions' maps labels to expressions (a button) or to a set of labels and expressions (a menu). The expressions see markdown, selection, and menuItem and return {'markdown': ...} or {'selection': ...} to change the text
 LANGUAGE: json
 CODE: {
   "markdown" : "# Hello ${user} ${context}",
   "context" : "42",
-  "properties" : {
-    "alert" : "$alert('selection: ' & selection & '. markdown: ' & markdown)",
-    "log" : "$log($)",
-    "sleep" : "($progress({'message': 'working'});$sleep(1000))"
-  },
-  "expression" : "{'menu': [{'type': 'select','title': 'tooltip','label': 'longer operation','value': 'sleep','items': [{}]},{'type': 'select','title': 'tooltip','label': 'Label','items': [{'label': 'alert popup','value': 'alert'},{'label': 'doc to console','value': 'log'}]}]}",
-  "widget" : "mdxeditor"
+  "widget" : "mdxeditor",
+  "actions" : {
+    "longer operation" : "($progress('working'); $sleep(1000))",
+    "Label" : {
+      "alert popup" : "$alert('selection: ' & selection & '. markdown: ' & markdown)",
+      "upper case" : "{'selection': $uppercase(selection)}"
+    }
+  }
 }
 
 TITLE: table widget
@@ -593,6 +682,57 @@ LANGUAGE: json
 CODE: {
   "expression" : "[{'x':1}]",
   "widget" : "table"
+}
+
+TITLE: table widget with actions
+DESCRIPTION: shows the result of an expression. 'actions' maps button labels to expressions that are run on the selected rows (in the context field 'selected')
+LANGUAGE: json
+CODE: {
+  "widget" : "table",
+  "expression" : "$all('sqlite', 'REQUESTS')",
+  "actions" : {
+    "print" : "selected.$echo($)"
+  }
+}
+
+TITLE: table widget on a database table
+DESCRIPTION: shows the records of a database table (paged and sorted by the database). columns sets the shown columns and their order, schema sets formats, hidden columns (the user can show them) and initial filters
+LANGUAGE: json
+CODE: {
+  "widget" : "table",
+  "database" : "northwind",
+  "table" : "ORDERS",
+  "columns" : [ "ORDER_ID", "CUSTOMER_ID", "ORDER_DATE", "FREIGHT", "SHIP_COUNTRY" ],
+  "schema" : {
+    "properties" : {
+      "FREIGHT" : {
+        "format" : "currency:USD",
+        "filter" : "> 100"
+      },
+      "SHIP_COUNTRY" : {
+        "hidden" : true
+      }
+    }
+  }
+}
+
+TITLE: table widget: editable
+DESCRIPTION: Displays the result of a JSONata expression as an editable table. onDelete (context 'id' contains the primary key of the row to be deleted), onChange (updatedRow contains the changed row), and onCreate (in this example, the code computes a new unique primary key by running select max(id) from table). The key column is marked with pkpos in the schema
+LANGUAGE: json
+CODE: {
+  "widget" : "table",
+  "expression" : "$all('northwind', 'EMPLOYEES')",
+  "editable" : true,
+  "schema" : {
+    "properties" : {
+      "EMPLOYEE_ID" : {
+        "pkpos" : 0
+      }
+    }
+  },
+  "onChange" : "$update('northwind', 'EMPLOYEES', id, updatedRow)",
+  "onDelete" : "$delete('northwind', 'EMPLOYEES', id)",
+  "onCreate" : "$create('northwind', 'EMPLOYEES', {'EMPLOYEE_ID': $adHocQuery('northwind', 'select max(EMPLOYEE_ID)+1 as X from EMPLOYEES').X, 'LAST_NAME': ' ', 'FIRST_NAME': ' '})"
 }
 
 TITLE: text widget
@@ -614,7 +754,7 @@ CODE: {
 }
 
 TITLE: tree widget
-DESCRIPTION: shows a tree using a recursive query 'orgchart'. The query must have a parameter 'node' and is evaluated every time a node is opened in the tree view
+DESCRIPTION: shows a tree using a recursive query 'orgchart'. The query has an argument and is run again with the node's value every time a node is opened in the tree view
 LANGUAGE: json
 CODE: {
   "widget" : "tree",
@@ -626,7 +766,7 @@ TITLE: tree widget
 DESCRIPTION: shows a static tree that is suitable for a side navigation. The tree nodes can provide an icon, text, href, and nested child nodes
 LANGUAGE: json
 CODE: {
-  "expression" : "[{'data': {'text': 'Menu','icon': 'person'},'children': [{'text': 'Info', 'icon': 'info', 'href': '/page/Info'}, {'text': 'Home', 'icon': 'home', 'href': '/page/Info'}]}]",
+  "expression" : "[{'text': 'Menu', 'icon': 'person', 'children': [{'text': 'Info', 'icon': 'info', 'href': '/page/Info'}, {'text': 'Home', 'icon': 'home', 'href': '/page/Home'}]}]",
   "widget" : "tree"
 }
 
@@ -635,6 +775,79 @@ DESCRIPTION: Allows uploading files to the upload directory. Note that WebDAV mu
 LANGUAGE: json
 CODE: {
   "widget" : "uploadfile"
+}
+
+TITLE: page widget with frame
+DESCRIPTION: the page is the root of every layout. frame sets the toolbar, sidebar, and header around it (false hides a region) and the page and browser tab titles. onRender runs when the page opens, before its widgets
+LANGUAGE: json
+CODE: {
+  "widget" : "page",
+  "frame" : {
+    "sidebar" : false,
+    "title" : "Orders of ${variable.customer}",
+    "tabTitle" : "${title} · Northwind"
+  },
+  "onRender" : "$setVariable('customer', 'ALFKI')",
+  "children" : [ {
+    "widget" : "text",
+    "text" : "Hello"
+  } ]
+}
+
+TITLE: upload widget
+DESCRIPTION: imports files (.csv, .xlsx, .json, .sqlite) into a database: the platform detects tables, columns and types, the user checks them and creates new tables or appends to / replaces existing ones
+LANGUAGE: json
+CODE: {
+  "widget" : "upload",
+  "database" : "sqlite"
+}
+
+TITLE: search widget
+DESCRIPTION: a search box. With database (and table), it searches only there
+LANGUAGE: json
+CODE: {
+  "widget" : "search",
+  "database" : "northwind",
+  "table" : "CUSTOMERS"
+}
+
+TITLE: toolbar widget
+DESCRIPTION: a row of widgets, as used in the app frame (config/widget dj-toolbar)
+LANGUAGE: json
+CODE: {
+  "widget" : "toolbar",
+  "children" : [ {
+    "widget" : "logo"
+  }, {
+    "widget" : "sidenav-switch"
+  }, {
+    "widget" : "icon",
+    "icon" : "home",
+    "href" : "/",
+    "tooltip" : "Home"
+  }, {
+    "widget" : "spacer"
+  }, {
+    "widget" : "search"
+  }, {
+    "widget" : "locale-switch"
+  }, {
+    "widget" : "dark-mode-switch"
+  }, {
+    "widget" : "logout-button"
+  } ]
+}
+
+TITLE: react component widget
+DESCRIPTION: a custom widget written in React: the config/widget record model/widget/my-widget.json loads its source from my-widget.tsx. The widget is then used as {'widget': 'my-widget'}
+FILE: model/widget/my-widget.json
+LANGUAGE: json
+CODE: {
+  "ID" : "my-widget",
+  "layout" : {
+    "widget" : "react-component",
+    "source-pointer" : "tsx"
+  }
 }
 
 TITLE: boolean input
@@ -870,8 +1083,7 @@ CODE: {
     "REQUESTS" : {
       "properties" : {
         "customer" : {
-          "ref" : "dj/northwind/CUSTOMERS/CUSTOMER_ID",
-          "displayWith" : "fk"
+          "ref" : "dj/northwind/CUSTOMERS/CUSTOMER_ID"
         }
       }
     }
@@ -895,8 +1107,7 @@ CODE: {
           "type" : "array",
           "items" : {
             "ref" : "dj/northwind/CUSTOMERS/CUSTOMER_ID",
-            "type" : "string",
-            "displayWith" : "fk"
+            "type" : "string"
           }
         }
       }
@@ -1020,6 +1231,45 @@ CODE: {
     "mail.smtp.port" : "25"
   },
   "username" : "user",
+  "password" : "DJ1#\btW06MCaBJjnRvgvGgTaTpQ=="
+}
+
+TITLE: Email
+DESCRIPTION: Sends email via Office 365 using OAuth2 (XOAUTH2) with the OAuth2Credentials function 'o365'
+FILE: model/dj-function/email-o365.json
+LANGUAGE: json
+CODE: {
+  "djClassName" : "org.dashjoin.function.Email",
+  "ID" : "email-o365",
+  "type" : "write",
+  "server" : "office365",
+  "username" : "invoices@example.com",
+  "oauth" : "o365"
+}
+
+TITLE: EmailInbox
+DESCRIPTION: Reads the Office 365 mailbox invoices@example.com via IMAP. Call with $call('inbox', {'unread': true}) to list unread messages
+FILE: model/dj-function/inbox.json
+LANGUAGE: json
+CODE: {
+  "djClassName" : "org.dashjoin.function.EmailInbox",
+  "ID" : "inbox",
+  "type" : "read",
+  "server" : "office365",
+  "username" : "invoices@example.com",
+  "oauth" : "o365"
+}
+
+TITLE: OAuth2Credentials
+DESCRIPTION: OAuth2 client credentials of a Microsoft Entra ID app registration used to access Office 365 mailboxes
+FILE: model/dj-function/o365.json
+LANGUAGE: json
+CODE: {
+  "djClassName" : "org.dashjoin.function.OAuth2Credentials",
+  "ID" : "o365",
+  "provider" : "microsoft",
+  "tenant" : "example.onmicrosoft.com",
+  "username" : "00000000-0000-0000-0000-000000000000",
   "password" : "DJ1#\btW06MCaBJjnRvgvGgTaTpQ=="
 }
 
@@ -1330,14 +1580,14 @@ LANGUAGE: jsonata
 CODE: $alert('FYI')
 
 TITLE: dialog
-DESCRIPTION: Shows a dialog to enter 'to' and 'text'. If the user submits via 'ok', an object with these fields is returned
+DESCRIPTION: Shows a dialog with a form to enter 'to' and 'content'. If the user submits via 'ok', an object with these fields is returned. alert shows the message as an info / warning / error
 LANGUAGE: jsonata
 CODE: $dialog({
-  'title':'Send Message', 
-  'message':'Please enter your message', 
-  'inputs':['to', 'content'], 
-  'buttons':[{'label':'ok', 'type':'submit'},'cancel'], 
-  'options':{'alert':'info'}
+  'title': 'Send Message',
+  'message': 'Please enter your message',
+  'alert': 'info',
+  'schema': {'type': 'object', 'properties': {'to': {'type': 'string', 'format': 'email'}, 'content': {'type': 'string', 'widget': 'textarea'}}},
+  'buttons': [{'label': 'ok', 'submit': true}, 'cancel']
 })
 
 TITLE: notify
@@ -1346,7 +1596,7 @@ LANGUAGE: jsonata
 CODE: $notify('Hi from the snackbar!')
 
 TITLE: refresh
-DESCRIPTION: refreshes the screen just (just like hitting the refresh icon in the toolbar)
+DESCRIPTION: refreshes the screen, i.e. all widgets read their data again (call it after changing data)
 LANGUAGE: jsonata
 CODE: $refresh()
 
@@ -1361,9 +1611,14 @@ LANGUAGE: jsonata
 CODE: $navigate('http://dashjoin.com')
 
 TITLE: navigate
-DESCRIPTION: scrolls the page to the DOM element with the given id. In this case, we scroll to the widget that has the title 'Top'
+DESCRIPTION: navigates to a page of the app
 LANGUAGE: jsonata
-CODE: $navigate({'id': 'dj-Top'})
+CODE: $navigate('/page/Info')
+
+TITLE: navigate
+DESCRIPTION: opens the page of a record
+LANGUAGE: jsonata
+CODE: $navigate({'database': 'northwind', 'table': 'EMPLOYEES', 'pk': [2]})
 
 TITLE: clearCache
 DESCRIPTION: clears the HTTP cache - can be used in conjunction with expressions that trigger side effects on the backend
@@ -1376,6 +1631,17 @@ LANGUAGE: jsonata
 CODE: (
   $progress({'message':'working...'});
   $sleep(1000)
+)
+
+TITLE: progress
+DESCRIPTION: shows a progress bar while processing a list. value / max is the progress, detail a second line under the message
+LANGUAGE: jsonata
+CODE: (
+  $rows := [1..5];
+  $rows.(
+    $progress({'message': 'processing', 'detail': 'row ' & $, 'value': $, 'max': $count($rows)});
+    $sleep(500)
+  )
 )
 
 TITLE: sleep
@@ -1396,7 +1662,7 @@ CODE: $stopSpeech()
 TITLE: translate
 DESCRIPTION: Lookup the text in the translation file and return the match for the current locale
 LANGUAGE: jsonata
-CODE: $translate('ra.action.select_all_button')
+CODE: $translate('dj.save')
 
 TITLE: sse
 DESCRIPTION: Calls the AIApp function called aia with messages. Use only in the AIChat widget's onChat expression
@@ -1408,20 +1674,35 @@ DESCRIPTION: Same as console.log()
 LANGUAGE: jsonata
 CODE: $log('browser')
 
-TITLE: setActiveStep
-DESCRIPTION: Sets the current step of any stepper widget on the page
+TITLE: login
+DESCRIPTION: signs in as a local user. Used by the sign-in button of the login page layout (logincfg.json)
 LANGUAGE: jsonata
-CODE: $setActiveStep(1)
+CODE: $login(form.username, form.password)
 
-TITLE: stepForward
-DESCRIPTION: Advances the current step of any stepper widget on the page
+TITLE: loginWith
+DESCRIPTION: signs in with the OpenID provider of that name in logincfg.json openIdConfigs, or with a Firebase provider like google
 LANGUAGE: jsonata
-CODE: $stepForward()
+CODE: $loginWith('Company SSO')
 
-TITLE: stepBack
-DESCRIPTION: Sets back the current step of any stepper widget on the page
+TITLE: register
+DESCRIPTION: creates a Firebase account and sends the confirmation link (login page)
 LANGUAGE: jsonata
-CODE: $stepBack()
+CODE: $register(form.email, form.password)
+
+TITLE: resetPassword
+DESCRIPTION: sends a Firebase password reset link (login page)
+LANGUAGE: jsonata
+CODE: $resetPassword(form.email)
+
+TITLE: acceptLegal
+DESCRIPTION: accepts the legal notice (cookie banner) and hides it. Used by the button of a custom legalLayout
+LANGUAGE: jsonata
+CODE: $acceptLegal()
+
+TITLE: rest
+DESCRIPTION: calls a platform REST path with the user's session (GET unless a method is given). Use a backend function where one exists
+LANGUAGE: jsonata
+CODE: $rest('/rest/ai/models').data.name
 
 TITLE: create
 DESCRIPTION: create a new record in database 'sqlite', table 'REQUESTS'
