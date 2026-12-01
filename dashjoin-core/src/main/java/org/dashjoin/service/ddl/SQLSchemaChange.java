@@ -118,6 +118,13 @@ public class SQLSchemaChange implements SchemaChange {
       if ("array".equals(s))
         return "jsonb";
     }
+    if (db.url.startsWith("jdbc:oracle:")) {
+      // Oracle has no DOUBLE / DATETIME; NUMBER and DATE read back as number and date
+      if ("number".equals(s))
+        return "NUMBER";
+      if ("date".equals(s))
+        return "DATE";
+    }
     if ("integer".equals(s))
       return "INT";
     if ("boolean".equals(s))
