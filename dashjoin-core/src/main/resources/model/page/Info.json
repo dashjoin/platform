@@ -85,7 +85,7 @@
                     },
                     {
                         "widget": "text",
-                        "href": "/config/dj-library",
+                        "href": "/table/config/dj-library",
                         "icon": "functions",
                         "text": "Function Library"
                     },

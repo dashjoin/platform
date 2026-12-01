@@ -19,7 +19,7 @@
                 "widget": "icon",
                 "tooltip": "Configure databases",
                 "icon": "settings",
-                "href": "/config/dj-database",
+                "href": "/table/config/dj-database",
                 "roles": [
                     "admin"
                 ],
@@ -29,7 +29,7 @@
                 "widget": "icon",
                 "tooltip": "Query Catalog",
                 "icon": "query_builder",
-                "href": "/config/dj-query-catalog",
+                "href": "/table/config/dj-query-catalog",
                 "roles": [
                     "admin"
                 ],
@@ -39,7 +39,7 @@
                 "widget": "icon",
                 "tooltip": "Dashboard Pages",
                 "icon": "wysiwyg",
-                "href": "/config/page",
+                "href": "/table/config/page",
                 "roles": [
                     "admin"
                 ],
@@ -49,7 +49,7 @@
                 "widget": "icon",
                 "tooltip": "Functions",
                 "icon": "build_circle",
-                "href": "/config/dj-function",
+                "href": "/table/config/dj-function",
                 "roles": [
                     "admin"
                 ],

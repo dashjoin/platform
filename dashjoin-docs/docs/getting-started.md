@@ -52,13 +52,13 @@ Navigate to the REQUESTS table and expand the column metadata section. In the ta
 
 You will notice that the customer column in the table now shows a hyperlink to the related record in the customer table. Likewise, if you navigate onto a request or onto a customer, the related records are displayed even though they reside in a different database. In addition, if you start typing in the request creation's customer field, you will notice that the matching northwind customer IDs are showing up.
 
-Navigate to the customer ALFKI (/northwind/CUSTOMERS/ALFKI). The list of requests made by this customer shows up as a list of hyperlinks. Since the REQUESTS table has a column called name, Dashjoin uses it as the link label (see the label-columns setting). Tables without such a column show the primary key value, however we can customize this. Go to the REQUESTS table page, expand the table metadata section and enter `${name} (${submitted})` in the dj-label field. This string is a template syntax where constant strings can be mixed with template variables referencing columns. So a person template could be `${LAST_NAME}, ${FIRST_NAME}`.
+Navigate to the customer ALFKI (/resource/northwind/CUSTOMERS/ALFKI). The list of requests made by this customer shows up as a list of hyperlinks. Since the REQUESTS table has a column called name, Dashjoin uses it as the link label (see the label-columns setting). Tables without such a column show the primary key value, however we can customize this. Go to the REQUESTS table page, expand the table metadata section and enter `${name} (${submitted})` in the dj-label field. This string is a template syntax where constant strings can be mixed with template variables referencing columns. So a person template could be `${LAST_NAME}, ${FIRST_NAME}`.
 
 Save this change and visit the first request. You will notice that the page title and the browser tab now display the new label. Likewise, if you go back to customer ALFKI, the list shows the new link labels.
 
 Go back to the requests table and enter the letter 'a' in the customer field of the create form. You will see the matching customers as options.
 The customer IDs are five letter strings. This is better than a plain number, but let's also choose a display name for customers.
-Again, we can do this by navigating to the customer table (/northwind/CUSTOMERS), expanding the table metadata section and entering the dj-label `${COMPANY_NAME}`.
+Again, we can do this by navigating to the customer table (/table/northwind/CUSTOMERS), expanding the table metadata section and entering the dj-label `${COMPANY_NAME}`.
 Go back to the requests table. If you type 'a' into the customer create field, you will see the list of customer display names that match.
 The customer column of the table also shows the company names instead of the five letter keys. This feature is very useful if tables use unreadable keys.
 
@@ -104,9 +104,9 @@ By default, new databases are only accessible for the admin. We can demonstrate 
 
 If you perform the same search in the user browser, you only get the five northwind results.
 
-The northwind database grants read only access to the authenticated role. You can check this on the page /config/dj-database/dj%2Fnorthwind.
+The northwind database grants read only access to the authenticated role. You can check this on the page /resource/config/dj-database/dj%2Fnorthwind.
 
-Now let's grant access to the sqlite database. Go to the page /config/dj-database/dj%2Fsqlite, select the authenticated role for both the read and write roles and save your change. Note that the admin role already has implicit access, therefore it is not listed in the options.
+Now let's grant access to the sqlite database. Go to the page /resource/config/dj-database/dj%2Fsqlite, select the authenticated role for both the read and write roles and save your change. Note that the admin role already has implicit access, therefore it is not listed in the options.
 
 Go back to the user browser and repeat the search. Now you'll get the same result as in the admin window. You can also navigate to a request and make a change since write access has been granted.
 
@@ -116,7 +116,7 @@ This section explains how we can customize the layouts and how we can display di
 
 For our application, we'd like the users to have a page where they can see their past requests and where they can issue a new request. A request should only consist of the text. The fields ID, submitted and user should be determined by the system.
 
-We start with the admin browser and navigate to the "dashboard pages" via the toolbar. Using the "Create a New Page" form, create a new page called "Start". We will use this as the homepage for authenticated users. This can be setup on the authenticated role page (config/dj-role/authenticated). Enter a new property 
+We start with the admin browser and navigate to the "dashboard pages" via the toolbar. Using the "Create a New Page" form, create a new page called "Start". We will use this as the homepage for authenticated users. This can be setup on the authenticated role page (/resource/config/dj-role/authenticated). Enter a new property 
 with the key "homepage" and the value "/page/Start" to specify the start page as the homepage for users in this role.
 We need to logout and back in using the user browser to pick up this setting. Clicking the home icon will now get you to the start page which at this point only shows a single tile with the text "New page".
 

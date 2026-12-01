@@ -17,7 +17,7 @@
                         "widget": "container",
                         "children": [
                             {
-                                "display": "{\"url\": $read(\"config\", \"dj-config\", \"openapi\").map.url, \"Set URL\": {\"href\": \"/config/dj-config/openapi\"}}",
+                                "display": "{\"url\": $read(\"config\", \"dj-config\", \"openapi\").map.url, \"Set URL\": {\"href\": \"/resource/config/dj-config/openapi\"}}",
                                 "title": "",
                                 "card": true,
                                 "widget": "display"

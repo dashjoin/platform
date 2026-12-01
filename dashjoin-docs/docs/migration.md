@@ -13,7 +13,7 @@ The [Lint page](user-interface.md#app) reports options that are no longer read.
 
 Earlier versions | 8.0
 ---|---
-URLs like /#/page/Info, /#/table/db/table, /#/resource/db/table/pk | /page/Info, /table/db/table, /resource/db/table/pk (old links and bookmarks are forwarded)
+URLs like /#/page/Info, /#/table/db/table, /#/resource/db/table/pk, /db/table, /db/table/pk | /page/Info, /table/db/table, /resource/db/table/pk (old links and bookmarks are forwarded)
 /#/full/Pagename | the page's frame setting (toolbar, sidebar: false)
 size: 8 | class: md:col-span-8
 fxHide: lt-md | class: hidden md:block

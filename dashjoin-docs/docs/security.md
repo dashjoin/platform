@@ -62,7 +62,7 @@ in the tenants table and both will have to be activated and assigned roles.
 Roles can be assigned to the following elements:
 
 * Widgets: Every widget, including containers, can specify that it is only shown if the user is in one of the given roles (the roles option, see the [widget reference](widget-reference.md)). Note that this feature does not replace the backend checks listed below. The widgets are simply hidden.
-* Toolbar elements: You can customize which elements are visible on the toolbar by editing the toolbar widget at /config/widget/dj-toolbar. Roles can be assigned to icons, the sidenav toggle, and the search box. The page edit button is only shown to administrators
+* Toolbar elements: You can customize which elements are visible on the toolbar by editing the toolbar widget at /resource/config/widget/dj-toolbar. Roles can be assigned to icons, the sidenav toggle, and the search box. The page edit button is only shown to administrators
 * Functions: Functions can be restricted to be executable only to users in certain roles
 * Queries: Queries can be restricted to be runnable only to users in certain roles
 * Tables

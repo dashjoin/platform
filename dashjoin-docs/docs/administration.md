@@ -204,7 +204,7 @@ To use MFA, configure an OpenID provider or a social identity provider that has 
 ## Query / Expression Performance
 
 When hooking up large databases, you might have to perform some performance tuning in order for the platform to scale.
-The query and expression performance page (/config/dj-query-performance) is linked from the main database page and helps you
+The query and expression performance page (/table/config/dj-query-performance) is linked from the main database page and helps you
 with this task. It shows recent query statistics in a table. The columns are defined as follows:
 
 * query: shows the JSONata expression or the query that was run along with the database prefixed
@@ -263,7 +263,7 @@ The platform will run this query by replacing the search parameter with the cont
 ### Including / Excluding Tables and Databases from Searches
 
 Besides custom queries, you can also include or exclude tables from
-searches using the system configuration page (/config/dj-config).
+searches using the system configuration page (/table/config/dj-config).
 
 ### Prioritizing Results
 
@@ -275,11 +275,11 @@ up in the search results.
 
 Finally, the system configuration page allows setting some global constraints that prevent
 "rogue" queries to deteriorate the overall system and database performance.
-Please see the descriptions on the system configuration page (/config/dj-config) for more details.
+Please see the descriptions on the system configuration page (/table/config/dj-config) for more details.
 
 ## UI Customizations
 
-The system configuration page (/config/dj-config) allows defining some UI settings that are applied globally to all UI pages. The settings allow controlling the following aspects of the UI:
+The system configuration page (/table/config/dj-config) allows defining some UI settings that are applied globally to all UI pages. The settings allow controlling the following aspects of the UI:
 
 * homepage:	Application home page that is displayed when home is pressed and after login
 * on-login:	Expression to be evaluated upon login - it typically sets session variables via setVariable
@@ -292,7 +292,7 @@ Colors, fonts, the corner radius, the width of the side navigation, and dark mod
 They are defined in the app's `assets/theme.css` file (see below).
 
 Note that these customizations can be overwritten or applied to roles also.
-If you'd like to change the homepage for role authenticated only, navigate to /config/dj-role/authenticated
+If you'd like to change the homepage for role authenticated only, navigate to /resource/config/dj-role/authenticated
 and in the properties field, enter "homepage" and your desired page, e.g. /page/AuthenticatedHome.
 
 The customizations can also be applied to an individual OpenID user only via the tenant users table.
@@ -384,7 +384,7 @@ The platform logs user login events in the system log. You can grep the log for 
 
 By default, a user can be logged into an app from any number of browsers and devices at the same time.
 To prevent users from sharing their login, you can limit the number of parallel login sessions per user.
-To do so, open the entry single-session on the system configuration page (/config/dj-config) and set its value
+To do so, open the entry single-session on the system configuration page (/table/config/dj-config) and set its value
 (a setting of type json: any JSON, here an object with a number and a list):
 
 ```json

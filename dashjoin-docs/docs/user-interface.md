@@ -331,7 +331,7 @@ The page contains a link to custom widgets. This allows you to customize the app
 * dj-header: an optional header above the page content, showing breadcrumbs and the page heading
 * dj-frame: the app's defaults for which of these regions are shown
 
-You can edit those by visiting the page /config/widget/dj-toolbar, /config/widget/dj-sidenav, etc.
+You can edit those by visiting the page /resource/config/widget/dj-toolbar, /resource/config/widget/dj-sidenav, etc.
 A typical use case would be to edit the roles that are required for an icon to appear.
 You can also add an icon pointing to your custom dashboard page.
 Since the dj-toolbar is shipped with the system, you can revert back to the original version by clicking delete on this page.

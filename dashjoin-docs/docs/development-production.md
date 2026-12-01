@@ -404,7 +404,7 @@ A function in the [JSONata function library](concepts.md#jsonata-function-librar
 }
 ```
 
-The tests are run via "Run Test Suite" on the function's page, or "Run All Test Suites" on the function library page (/config/dj-library).
+The tests are run via "Run Test Suite" on the function's page, or "Run All Test Suites" on the function library page (/table/config/dj-library).
 The Lint page (see the general information page) also checks every layout and expression of the app for errors.
 
 ### Frontend Tests
