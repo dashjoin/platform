@@ -1827,6 +1827,9 @@
       "ID": "dj/config/dj-library",
       "name": "dj-library",
       "parent": "dj/config",
+      "readRoles": [
+        "authenticated"
+      ],
       "type": "object",
       "required": [
         "ID"
