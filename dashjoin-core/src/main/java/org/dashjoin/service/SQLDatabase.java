@@ -489,9 +489,11 @@ public class SQLDatabase extends AbstractDatabase {
         for (Property p : c.properties.values()) {
           // cast column in case it is not a string
           if (supportsIlike())
-            l.add("cast(" + q(p.name) + " as VARCHAR) ILIKE '%" + search + "%'");
+            l.add("cast(" + q(p.name) + " as VARCHAR) ILIKE ?");
+          else if (likeIsCaseSensitive())
+            l.add("upper(" + q(p.name) + ") LIKE ?");
           else
-            l.add(q(p.name) + " LIKE '%" + search + "%'");
+            l.add(q(p.name) + " LIKE ?");
         }
     }
 
@@ -512,8 +514,14 @@ public class SQLDatabase extends AbstractDatabase {
           if (limit != null)
             pstmt.setMaxRows(limit - ret.size());
 
+          int idx = 1;
           if (ACLContainerRequestFilter.hasTenantFilter(sc, e.getKey()))
-            pstmt.setObject(1, ACLContainerRequestFilter.tenantValue(sc, e.getKey()));
+            pstmt.setObject(idx++, ACLContainerRequestFilter.tenantValue(sc, e.getKey()));
+
+          // search term is bound, never concatenated into the SQL
+          String pattern = "%" + (likeIsCaseSensitive() ? search.toUpperCase() : search) + "%";
+          for (int i = 0; i < e.getValue().size(); i++)
+            pstmt.setString(idx++, pattern);
 
           if (timeout != null)
             pstmt.setQueryTimeout(timeout / 1000);
@@ -1454,6 +1462,8 @@ public class SQLDatabase extends AbstractDatabase {
             // not all DBs support ILIKE, lower(col) causes the index to be useless
             if (supportsIlike())
               select = select + " where " + label + " ILIKE ?";
+            else if (likeIsCaseSensitive())
+              select = select + " where upper(" + label + ") LIKE ?";
             else
               select = select + " where " + label + " LIKE ?";
 
@@ -1464,7 +1474,7 @@ public class SQLDatabase extends AbstractDatabase {
             if (arguments != null && !arguments.isEmpty())
               stmt.setObject(2, arguments.values().iterator().next());
             if (prefix != null)
-              stmt.setString(1, prefix + "%");
+              stmt.setString(1, (likeIsCaseSensitive() ? prefix.toUpperCase() : prefix) + "%");
             if (limit != null)
               stmt.setMaxRows(limit);
             if (timeout != null)
