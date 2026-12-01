@@ -32,6 +32,8 @@ public class TableName {
       return new JTDSTableName(query);
     if (url.startsWith("jdbc:postgresql"))
       return new PostgresTableName(query);
+    if (url.startsWith("jdbc:db2:"))
+      return new DB2TableName(query);
     return new AbstractTableName(query);
   }
 
@@ -101,6 +103,30 @@ public class TableName {
         // ignore exception since SQL might work on the DB (parser does not cover all dialects)
         return;
       }
+    }
+  }
+
+  /**
+   * table name implementation for DB2
+   */
+  public static class DB2TableName extends AbstractTableName {
+
+    public DB2TableName(String query) throws SQLException {
+      super(query);
+    }
+
+    @Override
+    public String getColumnLabel(ResultSetMetaData meta, int i) throws SQLException {
+      String label = meta.getColumnLabel(i);
+      if (label != null && label.matches("\\d+") && body != null
+          && i - 1 < body.getSelectItems().size()) {
+        SelectItem selex = body.getSelectItems().get(i - 1);
+        if (selex instanceof SelectExpressionItem
+            && ((SelectExpressionItem) selex).getAlias() == null)
+          // DB2 numbers unnamed expression columns (label "1" for count(x))
+          return ((SelectExpressionItem) selex).getExpression().toString();
+      }
+      return label;
     }
   }
 
