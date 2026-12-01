@@ -1868,7 +1868,7 @@
           },
           {
             "text": "Run Test Suite",
-            "onClick": "($test := $use('unit-test') ~> $eval;\n$test(value))",
+            "onClick": "($test := $use('unit-test') ~> $eval;\n$failed := $test(value)[ok = false];\n$failed ? $error($join($failed.(id & '.' & test & ': ' & ($exists(error) ? error : 'was ' & $string(actual) & ' expected ' & $string(expected))), '\\n')))",
             "widget": "button"
           }
         ]
@@ -1887,7 +1887,7 @@
           {
             "text": "Run All Test Suites",
             "widget": "button",
-            "onClick": "($test := $use('unit-test') ~> $eval;\n$all('config', 'dj-library').$test($))"
+            "onClick": "($test := $use('unit-test') ~> $eval;\n$failed := $all('config', 'dj-library').$test($)[ok = false];\n$failed ? $error($join($failed.(id & '.' & test & ': ' & ($exists(error) ? error : 'was ' & $string(actual) & ' expected ' & $string(expected))), '\\n')))"
           }
         ]
       }

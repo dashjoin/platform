@@ -61,6 +61,11 @@ public class DjLint extends AbstractFunction<Map<String, Object>, Object> {
   /** the dj-config record holding the app's lint settings */
   public static final String SETTING = "lint";
 
+  /** runs a dj-library record's tests, returning a message per failed test */
+  static final String UNIT_TEST_FAILURES = "$eval($use('unit-test'))($)[ok = false]"
+      + ".(id & '.' & test & ': ' & ($exists(error) ? error"
+      + " : 'was ' & $string(actual) & ' expected ' & $string(expected)))";
+
   static final List<String> FOLDERS = Arrays.asList("dj-role", "Dashjoin", "dj-query-catalog",
       "widget", "page", "dj-database", "dj-function", "dj-config", "dj-library");
 
@@ -73,8 +78,12 @@ public class DjLint extends AbstractFunction<Map<String, Object>, Object> {
     lint.modelDir = Home.get().getFile("model");
     lint.unitTests = test -> {
       try {
-        expressionService.resolve(sc, "$eval($use('unit-test'))($)", test);
-        return null;
+        Object failed = expressionService.resolve(sc, UNIT_TEST_FAILURES, test);
+        if (failed == null)
+          return null;
+        return failed instanceof List<?> l
+            ? String.join("; ", l.stream().map(Object::toString).toList())
+            : failed.toString();
       } catch (Exception e) {
         return e.getMessage();
       }
