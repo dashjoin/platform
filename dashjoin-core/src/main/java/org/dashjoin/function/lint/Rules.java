@@ -14,6 +14,7 @@ import static org.dashjoin.function.lint.Severity.WARNING;
 import java.io.File;
 import java.io.IOException;
 import java.lang.reflect.Method;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -311,6 +312,83 @@ public class Rules {
           + String.join(" or ", new TreeSet<>(types)) + ", not " + type + ": " + e.getValue());
     }
   });
+
+  /**
+   * properties whose enum lists suggestions, not the only values allowed: e.g. perPage offers 5, 10,
+   * 25, 50 in the editors, but any page size works
+   */
+  static final Set<String> SUGGESTED_VALUES = Set.of("perPage");
+
+  /** the values are equal; numbers by value (10 and 10.0 are) */
+  static boolean sameValue(JsonNode a, JsonNode b) {
+    if (a.isNumber() && b.isNumber())
+      return a.decimalValue().compareTo(b.decimalValue()) == 0;
+    return a.equals(b);
+  }
+
+  /**
+   * reports a value that its declaration's enum does not list or that is outside its minimum /
+   * maximum; follows items (arrays) and properties (objects) of the declaration into the value.
+   * Values of another type are wrong-type's
+   */
+  static void invalidValues(Linter lint, Node n, String path, String property, JsonNode value,
+      JsonNode declaration, int depth) {
+    WidgetCatalog c = lint.catalog;
+    JsonNode allowed = c.keyword(declaration, "enum");
+    if (allowed != null && allowed.isArray() && !value.isContainerNode()
+        && !SUGGESTED_VALUES.contains(property)) {
+      boolean listed = false;
+      for (JsonNode a : allowed)
+        listed |= sameValue(a, value);
+      if (!listed) {
+        List<String> values = new ArrayList<>();
+        allowed.forEach(a -> values.add(a.toString()));
+        lint.report(n.file, path, "invalid value for " + property + " of widget " + n.widget
+            + ": " + value + " (allowed: " + String.join(", ", values) + ")");
+      }
+    }
+    if (value.isNumber()) {
+      JsonNode min = c.keyword(declaration, "minimum");
+      JsonNode max = c.keyword(declaration, "maximum");
+      if (min != null && min.isNumber() && value.decimalValue().compareTo(min.decimalValue()) < 0
+          || max != null && max.isNumber()
+              && value.decimalValue().compareTo(max.decimalValue()) > 0)
+        lint.report(n.file, path, "invalid value for " + property + " of widget " + n.widget
+            + ": " + value + " (allowed: " + (min == null ? "" : min + " ") + "to"
+            + (max == null ? "" : " " + max) + ")");
+    }
+    // nested: e.g. analytics columns[].aggregation; $refs to widget / form are not in $defs
+    if (depth > 5)
+      return;
+    JsonNode items = c.keyword(declaration, "items");
+    if (value.isArray() && items != null && items.isObject())
+      for (int i = 0; i < value.size(); i++)
+        invalidValues(lint, n, path + "/" + i, property + "[" + i + "]", value.get(i), items,
+            depth + 1);
+    JsonNode properties = c.keyword(declaration, "properties");
+    if (value.isObject() && properties != null && properties.isObject())
+      for (Entry<String, JsonNode> e : value.properties())
+        if (properties.get(e.getKey()) != null)
+          invalidValues(lint, n, path + "/" + Linter.escape(e.getKey()),
+              property + "." + e.getKey(), e.getValue(), properties.get(e.getKey()), depth + 1);
+  }
+
+  /**
+   * a widget property whose value widgets.json does not allow: not in its enum (e.g. "chart":
+   * "pie3d", "perPage": 7) or outside its minimum / maximum (e.g. "size": 13); also inside arrays
+   * and objects (e.g. an analytics column's aggregation)
+   */
+  static final LintRule INVALID_VALUE =
+      LintRule.of("invalid-value", WARNING, LAYOUT, (n, lint) -> {
+        if (n.widget == null)
+          return;
+        for (Entry<String, JsonNode> e : n.value.properties()) {
+          JsonNode declaration = lint.catalog.declaration(n.widget, e.getKey());
+          if (declaration != null)
+            invalidValues(lint, n, n.path + "/" + Linter.escape(e.getKey()), e.getKey(),
+                e.getValue(), declaration, 0);
+        }
+      });
 
   /**
    * the database (without dj/) and table whose columns the widget's columns property lists, null
@@ -707,17 +785,19 @@ public class Rules {
    * the rules that check the shape of layouts and forms against widgets.json (as opposed to
    * references, expressions and metadata)
    */
-  public static final List<String> SHAPE = List.of("missing-widget", "unknown-widget",
-      "deprecated-widget", "unknown-property", "deprecated-property", "url-not-string",
-      "wrong-type", "form-not-object", "unknown-input", "options-not-select", "file-setting",
-      "unknown-form-property", "deprecated-form-property");
+  public static final List<String> SHAPE = List.of(
+      "missing-widget", "unknown-widget", "deprecated-widget", "unknown-property",
+      "deprecated-property", "url-not-string", "wrong-type", "invalid-value", "form-not-object",
+      "unknown-input", "options-not-select", "file-setting", "unknown-form-property",
+      "deprecated-form-property");
 
   /** all rules, in the order they run on a node */
-  public static final List<LintRule> ALL = List.of(DANGLING_POINTER, UNIT_TEST, NAME_MISMATCH,
-      MISSING_TYPE, PARENT_MISMATCH, ID_NOT_PARENT_NAME, ID_PREFIX, REF_NOT_PK, MISSING_WIDGET,
-      UNKNOWN_WIDGET, DEPRECATED_WIDGET, UNKNOWN_PROPERTY, DEPRECATED_PROPERTY, QUERY_IGNORED,
-      URL_NOT_STRING, WRONG_TYPE, UNKNOWN_TABLE, UNKNOWN_COLUMN, FORM_NOT_OBJECT, UNKNOWN_INPUT, MISSING_OPTIONS,
-      OPTIONS_NOT_SELECT, FILE_SETTING, UNKNOWN_FORM_PROPERTY, DEPRECATED_FORM_PROPERTY, EMPTY_EXPRESSION, EXPRESSION_SYNTAX, EXPRESSION_RUN,
-      UNKNOWN_REFERENCE, WRITE_QUERY_IN_WIDGET, MISSING_QUERY_ARGUMENTS, EVAL_DATA,
-      AD_HOC_QUERY_CONCAT, HTML_SINK_RULE, UNUSED, ORPHANED_FILE);
+  public static final List<LintRule> ALL = List.of(
+      DANGLING_POINTER, UNIT_TEST, NAME_MISMATCH, MISSING_TYPE, PARENT_MISMATCH, ID_NOT_PARENT_NAME,
+      ID_PREFIX, REF_NOT_PK, MISSING_WIDGET, UNKNOWN_WIDGET, DEPRECATED_WIDGET, UNKNOWN_PROPERTY,
+      DEPRECATED_PROPERTY, QUERY_IGNORED, URL_NOT_STRING, WRONG_TYPE, INVALID_VALUE, UNKNOWN_TABLE,
+      UNKNOWN_COLUMN, FORM_NOT_OBJECT, UNKNOWN_INPUT, MISSING_OPTIONS, OPTIONS_NOT_SELECT,
+      FILE_SETTING, UNKNOWN_FORM_PROPERTY, DEPRECATED_FORM_PROPERTY, EMPTY_EXPRESSION,
+      EXPRESSION_SYNTAX, EXPRESSION_RUN, UNKNOWN_REFERENCE, WRITE_QUERY_IN_WIDGET,
+      MISSING_QUERY_ARGUMENTS, EVAL_DATA, AD_HOC_QUERY_CONCAT, HTML_SINK_RULE, UNUSED, ORPHANED_FILE);
 }

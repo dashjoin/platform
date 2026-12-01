@@ -27,18 +27,19 @@ public class WidgetCatalog {
   /**
    * a widget's properties (the common ones included; null: any property, e.g. a config/widget),
    * the deprecation messages of its deprecated properties (the common ones included), the
-   * properties that name a query, a database, a table or columns, the properties that hold a form, the
-   * properties that hold a JSONata expression (the common ones included), the JSON types each
-   * property allows (the common ones included; properties without a type are missing) and the
-   * deprecation message of the widget itself (null if not deprecated)
+   * properties that name a query, a database, a table or columns, the properties that hold a
+   * form, the properties that hold a JSONata expression (the common ones included), the JSON types
+   * each property allows (the common ones included; properties without a type are missing), the
+   * properties' declarations (the common ones included) and the deprecation message of the
+   * widget itself (null if not deprecated)
    */
   record Widget(Set<String> properties, Map<String, String> deprecations,
       Map<String, String> references, Set<String> forms, Set<String> expressions,
-      Map<String, Set<String>> types, String deprecated) {
+      Map<String, Set<String>> types, Map<String, JsonNode> declarations, String deprecated) {
   }
 
   static final Widget ANY =
-      new Widget(null, Map.of(), Map.of(), Set.of(), Set.of(), Map.of(), null);
+      new Widget(null, Map.of(), Map.of(), Set.of(), Set.of(), Map.of(), Map.of(), null);
 
   /**
    * the JSON types the declaration allows: its type (a name or a list of names), else that of the
@@ -136,6 +137,9 @@ public class WidgetCatalog {
 
   final Map<String, Widget> widgets;
 
+  /** widgets.json's $defs: the shared declarations properties reference ($ref) */
+  final JsonNode defs;
+
   /** the keys a form or form field may have (widgets.json form) */
   final Set<String> formKeys;
 
@@ -151,9 +155,10 @@ public class WidgetCatalog {
   /** the deprecation messages of the deprecated keys of a form field (widgets.json form) */
   final Map<String, String> formDeprecations;
 
-  WidgetCatalog(Map<String, Widget> widgets, Set<String> formKeys,
+  WidgetCatalog(Map<String, Widget> widgets, JsonNode defs, Set<String> formKeys,
       Map<String, String> formDeprecations, List<String> inputs) {
     this.widgets = widgets;
+    this.defs = defs;
     this.formKeys = formKeys;
     this.formDeprecations = formDeprecations;
     this.inputs = inputs;
@@ -164,7 +169,7 @@ public class WidgetCatalog {
     source.get("common").fieldNames().forEachRemaining(common::add);
     Map<String, String> commonDeprecations = new HashMap<>();
     deprecations(source.get("common"), commonDeprecations);
-    JsonNode defs = source.path("$defs");
+    defs = source.path("$defs");
     Set<String> commonExpressions = new HashSet<>();
     expressions(source.get("common"), defs, commonExpressions);
     Map<String, Set<String>> commonTypes = new HashMap<>();
@@ -178,6 +183,8 @@ public class WidgetCatalog {
       Set<String> forms = new HashSet<>();
       Set<String> expressions = new HashSet<>(commonExpressions);
       Map<String, Set<String>> types = new HashMap<>(commonTypes);
+      Map<String, JsonNode> declarations = new HashMap<>();
+      source.get("common").properties().forEach(p -> declarations.put(p.getKey(), p.getValue()));
       JsonNode properties = w.getValue().get("properties");
       if (properties != null)
         for (Entry<String, JsonNode> p : properties.properties()) {
@@ -198,9 +205,10 @@ public class WidgetCatalog {
         deprecations(properties, deprecations);
         expressions(properties, defs, expressions);
         types(properties, defs, types);
+        properties.properties().forEach(p -> declarations.put(p.getKey(), p.getValue()));
       }
       widgets.put(w.getKey(), new Widget(props, deprecations, references, forms, expressions,
-          types, deprecation(w.getValue())));
+          types, declarations, deprecation(w.getValue())));
     }
 
     formKeys = new HashSet<>();
@@ -224,7 +232,7 @@ public class WidgetCatalog {
     Map<String, Widget> all = new HashMap<>(widgets);
     for (String id : ids)
       all.putIfAbsent(id, ANY);
-    return new WidgetCatalog(all, formKeys, formDeprecations, inputs);
+    return new WidgetCatalog(all, defs, formKeys, formDeprecations, inputs);
   }
 
   public boolean known(String widget) {
@@ -286,6 +294,28 @@ public class WidgetCatalog {
   public Set<String> types(String widget, String property) {
     Widget w = widgets.get(widget);
     return w == null ? null : w.types().get(property);
+  }
+
+  /**
+   * the declaration of the widget's property in widgets.json, null if there is none (or the widget
+   * is unknown or accepts any property)
+   */
+  public JsonNode declaration(String widget, String property) {
+    Widget w = widgets.get(widget);
+    return w == null ? null : w.declarations().get(property);
+  }
+
+  /**
+   * a keyword of a declaration: its own, else that of the $defs entry it references (keys next to
+   * a $ref apply as well); null if neither has it
+   */
+  public JsonNode keyword(JsonNode declaration, String keyword) {
+    if (declaration.has(keyword))
+      return declaration.get(keyword);
+    String ref = declaration.path("$ref").asText();
+    if (!ref.startsWith("#/$defs/"))
+      return null;
+    return defs.path(ref.substring("#/$defs/".length())).get(keyword);
   }
 
   /** the inputs of a form field ("widget") */

@@ -754,6 +754,43 @@ public class DjLintTest {
   }
 
   @Test
+  public void invalidValue() throws Exception {
+    Linter lint = new Linter();
+    layout(lint, "{\"widget\": \"table\", \"perPage\": 10, \"mode\": \"auto\", \"size\": 12}");
+    layout(lint, "{\"widget\": \"analytics\", \"perPage\": 25.0, \"chart\": \"none\", "
+        + "\"columns\": [{\"name\": \"A\", \"aggregation\": \"SUM\"}], "
+        + "\"filter\": [{\"operator\": \"IN\", \"input\": \"select\"}]}");
+    // another type: wrong-type's; unknown widget
+    layout(lint, "{\"widget\": \"chart\", \"chart\": [\"pie3d\"]}");
+    // perPage: its enum lists suggestions
+    layout(lint, "{\"widget\": \"table\", \"perPage\": 7}");
+    layout(lint, "{\"widget\": \"nope\", \"chart\": \"pie3d\"}");
+    Assertions.assertEquals(0, findings(lint, "invalid-value").size(), all(lint));
+
+    layout(lint, "{\"widget\": \"chart\", \"chart\": \"pie3d\", \"size\": 13}");
+    layout(lint, "{\"widget\": \"table\", \"mode\": \"tablet\", \"fxHide\": \"lt-xl\"}");
+    layout(lint, "{\"widget\": \"analytics\", \"columns\": [{\"name\": \"A\"}, "
+        + "{\"name\": \"B\", \"aggregation\": \"MEDIAN\"}]}");
+    List<Finding> invalid = findings(lint, "invalid-value");
+    Assertions.assertEquals(5, invalid.size(), all(lint));
+    Assertions.assertTrue(all(lint).contains("invalid value for chart of widget chart: \"pie3d\" "
+        + "(allowed: \"bar\", \"line\", \"pie\", \"doughnut\", \"radar\", \"polarArea\")"),
+        all(lint));
+    Assertions.assertTrue(
+        all(lint).contains("invalid value for size of widget chart: 13 (allowed: 1 to 12)"),
+        all(lint));
+    Assertions.assertTrue(all(lint).contains(
+        "invalid value for mode of widget table: \"tablet\" "
+            + "(allowed: \"mobile\", \"desktop\", \"auto\")"),
+        all(lint));
+    Finding nested = invalid.get(4);
+    Assertions.assertEquals("/layout/columns/1/aggregation", nested.path());
+    Assertions.assertTrue(nested.message().startsWith(
+        "invalid value for columns[1].aggregation of widget analytics: \"MEDIAN\""), all(lint));
+    Assertions.assertEquals(Severity.WARNING, nested.severity());
+  }
+
+  @Test
   public void json() throws Exception {
     Linter lint = new Linter();
     Assertions.assertEquals("no warnings", lint.text());
