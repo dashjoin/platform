@@ -1,6 +1,7 @@
 package org.dashjoin.function.lint;
 
 import static org.dashjoin.function.lint.Kind.APP;
+import static org.dashjoin.function.lint.Kind.CALL;
 import static org.dashjoin.function.lint.Kind.EXPRESSION;
 import static org.dashjoin.function.lint.Kind.FORM;
 import static org.dashjoin.function.lint.Kind.LAYOUT;
@@ -22,6 +23,8 @@ import java.util.Map;
 import java.util.Map.Entry;
 import java.util.Set;
 import java.util.TreeSet;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import java.util.stream.Stream;
 import org.dashjoin.function.DjLint;
 import org.dashjoin.function.Function;
@@ -426,6 +429,91 @@ public class Rules {
           lint.report(n, "no arguments set for query: " + n.id);
       });
 
+  // data that runs as code
+
+  /**
+   * $eval runs its argument as JSONata with the user's rights ($call, $read, write functions). If
+   * the argument is not a constant, it may come from data a user entered
+   */
+  static final String UNIT_TEST_LIBRARY = "model/dj-library/unit-test.json";
+
+  static final LintRule EVAL_DATA = LintRule.of("eval-data", WARNING, CALL, (n, lint) -> {
+    // $eval($use('library')): the library's code, not data. The built-in unit-test library runs
+    // the tests of the dj-library records, which are code as well
+    if (n.function.equals("eval") && !n.file.equals(UNIT_TEST_LIBRARY) && !n.arguments.isEmpty()
+        && !Linter.isLiteral(n.arguments.get(0)) && !Linter.isCall(n.arguments.get(0), "use"))
+      lint.report(n, "$eval runs a computed value as an expression"
+          + ": if it holds data a user entered, the user can run any expression. Pass data as data,"
+          + " e.g. as the context ($eval('expr', data)) or as the arguments of a $use library function");
+  });
+
+  /** functions whose second argument is the text of a query */
+  static final List<String> AD_HOC_QUERIES = Arrays.asList("adHocQuery", "adHocQueryGraph");
+
+  /**
+   * an ad hoc query built from values (e.g. "select ... where id = " &amp; form.id) allows SQL /
+   * Cypher / SPARQL injection. Catalog queries and $adHocQueryGraph pass arguments as prepared
+   * statement parameters
+   */
+  static final LintRule AD_HOC_QUERY_CONCAT =
+      LintRule.of("adhoc-query-concat", WARNING, CALL, (n, lint) -> {
+        if (AD_HOC_QUERIES.contains(n.function) && n.arguments.size() > 1
+            && !Linter.isLiteral(n.arguments.get(1)))
+          lint.report(n, "$" + n.function + " runs a computed query"
+              + ": values joined into the query text allow query injection. Use a catalog query"
+              + " with ${argument} or $adHocQueryGraph(database, query, arguments)");
+      });
+
+  /** JavaScript that puts a value into the page as HTML; group 2: the value, if on the line */
+  static final Pattern HTML_SINK = Pattern.compile("(\\.(?:innerHTML|outerHTML)\\s*\\+?=(?!=)"
+      + "|insertAdjacentHTML\\s*\\(\\s*[^,]*,|document\\.write(?:ln)?\\s*\\("
+      + "|dangerouslySetInnerHTML\\s*=\\s*\\{\\{\\s*__html\\s*:|dangerouslySetInnerHTML)(.*)");
+
+  /** a value that is safe as HTML: a constant string or escaped / sanitized */
+  static final Pattern SAFE_HTML = Pattern.compile("\\s*(?:(['\"`])[^'\"`$\\\\]*\\1\\s*[;)}]*\\s*$"
+      + "|(?:sdk\\.)?(?:escapeHtml|sanitize|renderMarkdown)\\s*\\().*");
+
+  /** the html widget's script and the react-component widget's source */
+  static final Map<String, String> WIDGET_CODE = Map.of("html", "script", "react-component", "source");
+
+  /**
+   * widget code (html widget scripts, runtime React widgets) that puts a
+   * value into the page as HTML: a record value like &lt;img src=x onerror=...&gt; runs in every
+   * viewer's browser. Constants and sdk.escapeHtml / sanitize / renderMarkdown on the same line
+   * are fine; sanitizing earlier in the code cannot be detected
+   */
+  static final LintRule HTML_SINK_RULE =
+      LintRule.of("html-sink", WARNING, LAYOUT, (n, lint) -> {
+        String field = n.widget == null ? null : WIDGET_CODE.get(n.widget);
+        if (field != null && n.has(field))
+          htmlSinks(n, lint, n.path + "/" + field, n.text(field));
+      });
+
+  static void htmlSinks(Node n, Linter lint, String path, String code) {
+    String[] lines = code.split("\\r?\\n", -1);
+    for (int i = 0; i < lines.length; i++) {
+      Matcher m = HTML_SINK.matcher(lines[i]);
+      while (m.find()) {
+        String value = m.group(2);
+        if (!m.group(1).equals("dangerouslySetInnerHTML") && SAFE_HTML.matcher(value).matches())
+          continue;
+        lint.report(n.file, path, "line " + (i + 1) + ": " + sink(m.group(1))
+            + " puts the value into the page as HTML: if it holds data, scripts in it run in the"
+            + " viewer's browser. Show values as text (textContent) or use sdk.escapeHtml /"
+            + " sdk.sanitize / sdk.renderMarkdown");
+      }
+    }
+  }
+
+  /** the name of the matched sink, e.g. innerHTML */
+  static String sink(String match) {
+    for (String s : List.of("innerHTML", "outerHTML", "insertAdjacentHTML", "document.writeln",
+        "document.write", "dangerouslySetInnerHTML"))
+      if (match.contains(s))
+        return s;
+    return match;
+  }
+
   // the app
 
   /**
@@ -509,5 +597,6 @@ public class Rules {
       UNKNOWN_WIDGET, DEPRECATED_WIDGET, UNKNOWN_PROPERTY, DEPRECATED_PROPERTY, QUERY_IGNORED,
       URL_NOT_STRING, FORM_NOT_OBJECT, UNKNOWN_INPUT, MISSING_OPTIONS, OPTIONS_NOT_SELECT,
       FILE_SETTING, UNKNOWN_FORM_PROPERTY, DEPRECATED_FORM_PROPERTY, EMPTY_EXPRESSION, EXPRESSION_SYNTAX, EXPRESSION_RUN,
-      UNKNOWN_REFERENCE, WRITE_QUERY_IN_WIDGET, MISSING_QUERY_ARGUMENTS, UNUSED, ORPHANED_FILE);
+      UNKNOWN_REFERENCE, WRITE_QUERY_IN_WIDGET, MISSING_QUERY_ARGUMENTS, EVAL_DATA,
+      AD_HOC_QUERY_CONCAT, HTML_SINK_RULE, UNUSED, ORPHANED_FILE);
 }

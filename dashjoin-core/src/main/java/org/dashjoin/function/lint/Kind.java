@@ -16,6 +16,8 @@ public enum Kind {
   EXPRESSION,
   /** a reference to a query, database, function, library or role */
   REFERENCE,
+  /** a function call in a JSONata expression, e.g. $eval(x) */
+  CALL,
   /** the whole app, once all records are walked (unused items, orphaned files) */
   APP
 }

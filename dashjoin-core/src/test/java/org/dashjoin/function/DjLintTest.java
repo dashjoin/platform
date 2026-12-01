@@ -497,6 +497,98 @@ public class DjLintTest {
     Assertions.assertEquals("/layout/markdown-pointer", lint.findings.get(0).path());
   }
 
+  static List<String> rules(Linter lint) {
+    return lint.findings.stream().map(Finding::rule).toList();
+  }
+
+  @Test
+  public void evalData() throws Exception {
+    // running '1 + ' & null with stubs fails, which is not what this test is about
+    Linter lint = new Linter().ignore(List.of("expression-run"));
+    expressions(lint, "{\"print\": \"$eval('1 + 2')\"}", false);
+    expressions(lint, "{\"print\": \"$eval('$x' & '+ 1', {'x': value.x})\"}", false);
+    expressions(lint, "{\"print\": \"$eval(('1'))\"}", false);
+    Assertions.assertEquals(0, lint.findings.size(), all(lint));
+
+    expressions(lint, "{\"print\": \"$eval(value.x)\"}", false);
+    expressions(lint, "{\"print\": \"$eval('1 + ' & form.y)\"}", false);
+    // in a branch that is not executed and in a function
+    expressions(lint, "{\"expression\": \"false ? $eval($x) : 1\"}", true);
+    expressions(lint, "{\"foreach\": \"function($v){$eval($v)}\"}", true);
+    Assertions.assertEquals(List.of("eval-data", "eval-data", "eval-data", "eval-data"),
+        rules(lint), all(lint));
+    Assertions.assertEquals(Severity.WARNING, lint.findings.get(0).severity());
+    Assertions.assertEquals("/print", lint.findings.get(0).path());
+  }
+
+  @Test
+  public void adHocQueryConcat() throws Exception {
+    Linter lint = new Linter();
+    lint.databases = new HashSet<>(Arrays.asList("config", "northwind"));
+    expressions(lint, "{\"print\": \"$adHocQuery('northwind', 'select * from T')\"}", false);
+    expressions(lint,
+        "{\"print\": \"$adHocQueryGraph('northwind', 'select * from T where id=${id}', {'id': value.id})\"}",
+        false);
+    Assertions.assertEquals(0, lint.findings.size(), all(lint));
+
+    expressions(lint,
+        "{\"print\": \"$adHocQuery('northwind', 'select * from T where id=' & value.id)\"}",
+        false);
+    expressions(lint, "{\"print\": \"$adHocQueryGraph('northwind', $q)\"}", false);
+    Assertions.assertEquals(List.of("adhoc-query-concat", "adhoc-query-concat"), rules(lint),
+        all(lint));
+    Assertions.assertTrue(all(lint).contains("$adHocQuery runs a computed query"), all(lint));
+  }
+
+  static String html(String script) throws Exception {
+    return om.writeValueAsString(Map.of("widget", "html", "script", script));
+  }
+
+  @Test
+  public void htmlSink() throws Exception {
+    Linter lint = new Linter();
+    layout(lint, html("el.innerHTML = ''\nel.innerHTML = '<b>fixed</b>';\n"
+        + "el.innerHTML = sdk.escapeHtml(value.name)\nel.textContent = value.name\n"
+        + "x = el.innerHTML\nif (el.innerHTML == '') {}\n"
+        + "el.insertAdjacentHTML('beforeend', sanitize(html))"));
+    Assertions.assertEquals(0, lint.findings.size(), all(lint));
+
+    layout(lint, html("var a = 1\nel.innerHTML = '<b>' + value.name + '</b>'"));
+    layout(lint, html("el.outerHTML += x"));
+    layout(lint, html("el.insertAdjacentHTML('beforeend', value.html)"));
+    layout(lint, html("document.write(value.html)"));
+    Assertions.assertEquals(4, lint.findings.size(), all(lint));
+    Assertions.assertTrue(lint.findings.stream().allMatch(f -> f.rule().equals("html-sink")),
+        all(lint));
+    Assertions.assertEquals("/layout/script", lint.findings.get(0).path());
+    Assertions.assertTrue(lint.findings.get(0).message().startsWith("line 2: innerHTML"),
+        all(lint));
+    Assertions.assertTrue(all(lint).contains("document.write puts"), all(lint));
+  }
+
+  @Test
+  public void htmlSinkReact() throws Exception {
+    Linter lint = new Linter();
+    layout(lint, om.writeValueAsString(Map.of("widget", "react-component", "source",
+        "export default ({value}) => <div dangerouslySetInnerHTML={{__html: sdk.sanitize(value.html)}} />")));
+    Assertions.assertEquals(0, lint.findings.size(), all(lint));
+
+    layout(lint, om.writeValueAsString(Map.of("widget", "react-component", "source",
+        "export default ({value}) => <div dangerouslySetInnerHTML={{__html: value.html}} />")));
+    Assertions.assertEquals(List.of("html-sink"), rules(lint), all(lint));
+    Assertions.assertEquals("/layout/source", lint.findings.get(0).path());
+    Assertions.assertTrue(lint.findings.get(0).message().startsWith("line 1: dangerouslySetInnerHTML"),
+        all(lint));
+  }
+
+  @Test
+  public void builtInErDiagram() throws Exception {
+    Linter lint = new Linter();
+    lint.record("page", map(new String(
+        getClass().getResourceAsStream("/model/page/ERDiagram.json").readAllBytes())));
+    Assertions.assertFalse(rules(lint).contains("html-sink"), all(lint));
+  }
+
   @Test
   public void json() throws Exception {
     Linter lint = new Linter();

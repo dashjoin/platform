@@ -1,5 +1,6 @@
 package org.dashjoin.function.lint;
 
+import java.util.List;
 import java.util.Map;
 import com.dashjoin.jsonata.JException;
 import com.dashjoin.jsonata.Jsonata;
@@ -37,6 +38,13 @@ public class Node {
   public String expression;
   public Jsonata compiled;
   public JException parseError;
+
+  /**
+   * CALL: the function's name (without $) and its arguments, JSONata AST nodes (see
+   * Linter.isLiteral)
+   */
+  public String function;
+  public List<?> arguments;
 
   /** EXPRESSION: runs in the backend only (dj-function), the client functions are not defined */
   public boolean backendOnly;

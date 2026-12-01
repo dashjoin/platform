@@ -412,9 +412,42 @@ public class Linter {
   }
 
   /**
-   * walks the JSONata AST: function calls with literal arguments that name a query, database,
-   * function or library (Rules.FUNCTION_REFERENCES) become references. Unlike running the
-   * expression, this also visits branches and lambdas that are not executed
+   * the argument (a JSONata AST node) is a constant string or number, also when joined from
+   * constants with &amp; or in parentheses; false for anything computed (paths, variables, function
+   * calls) - which might hold data
+   */
+  public static boolean isLiteral(Object arg) {
+    Object type = field(arg, "type");
+    if ("string".equals(type) || "number".equals(type))
+      return true;
+    // the operator is a String or a Character
+    if ("binary".equals(type) && "&".equals(String.valueOf(field(arg, "value"))))
+      return isLiteral(field(arg, "lhs")) && isLiteral(field(arg, "rhs"));
+    if ("block".equals(type) && field(arg, "expressions") instanceof List<?> l && l.size() == 1)
+      return isLiteral(l.get(0));
+    return false;
+  }
+
+  /**
+   * the argument (a JSONata AST node) calls the function with constant arguments, e.g.
+   * $use('library')
+   */
+  public static boolean isCall(Object arg, String function) {
+    Object type = field(arg, "type");
+    if (!"function".equals(type) && !"partial".equals(type))
+      return false;
+    Object proc = field(arg, "procedure");
+    if (!"variable".equals(field(proc, "type")) || !function.equals(field(proc, "value")))
+      return false;
+    if (field(arg, "arguments") instanceof List<?> args)
+      return args.stream().allMatch(Linter::isLiteral);
+    return true;
+  }
+
+  /**
+   * walks the JSONata AST: every function call is a CALL node; calls with literal arguments that
+   * name a query, database, function or library (Rules.FUNCTION_REFERENCES) become references.
+   * Unlike running the expression, this also visits branches and lambdas that are not executed
    */
   void calls(String file, String path, JsonNode value, Object node, Set<Object> visited) {
     if (node == null)
@@ -436,6 +469,11 @@ public class Linter {
     if ("function".equals(type) || "partial".equals(type)) {
       Object proc = field(node, "procedure");
       if ("variable".equals(field(proc, "type")) && field(proc, "value") instanceof String name) {
+        Node call = new Node(Kind.CALL, file, path, value);
+        call.function = name;
+        call.arguments = field(node, "arguments") instanceof List<?> l ? l : List.of();
+        visit(call);
+
         Map<Integer, String> args = Rules.FUNCTION_REFERENCES.get(name);
         if (args != null)
           for (Entry<Integer, String> arg : args.entrySet()) {
