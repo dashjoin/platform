@@ -625,6 +625,50 @@ public class DjLintTest {
   }
 
   @Test
+  public void unknownTable() throws Exception {
+    Linter lint = new Linter();
+    // not checked without metadata
+    layout(lint, "{\"widget\": \"table\", \"database\": \"northwind\", \"table\": \"NOPE\"}");
+    Assertions.assertEquals(0, lint.findings.size(), all(lint));
+
+    lint.tables = Map.of("northwind", Set.of("EMPLOYEES", "ORDERS"));
+    layout(lint, "{\"widget\": \"table\", \"database\": \"northwind\", \"table\": \"EMPLOYEES\"}");
+    layout(lint, "{\"widget\": \"search\", \"database\": \"dj/northwind\", \"table\": \"ORDERS\"}");
+    // computed, no database, a database without metadata
+    layout(lint, "{\"widget\": \"table\", \"database\": \"northwind\", \"table\": \"${t}\"}");
+    layout(lint, "{\"widget\": \"table\", \"database\": \"${db}\", \"table\": \"NOPE\"}");
+    layout(lint, "{\"widget\": \"analytics\", \"table\": \"NOPE\"}");
+    layout(lint, "{\"widget\": \"table\", \"database\": \"other\", \"table\": \"NOPE\"}");
+    Assertions.assertEquals(0, lint.findings.size(), all(lint));
+
+    layout(lint, "{\"widget\": \"table\", \"database\": \"northwind\", \"table\": \"EMPLOYEE\"}");
+    layout(lint, "{\"widget\": \"analytics\", \"database\": \"northwind\", \"table\": \"nope\"}");
+    Assertions.assertEquals(2, lint.findings.size(), all(lint));
+    Assertions.assertTrue(lint.findings.stream().allMatch(f -> f.rule().equals("unknown-table")
+        && f.severity() == Severity.WARNING), all(lint));
+    Assertions.assertTrue(
+        all(lint).contains("unknown table in widget table: EMPLOYEE (database northwind)"),
+        all(lint));
+
+    // in a database record's layouts, the database is the record's
+    lint = new Linter();
+    lint.tables = Map.of("northwind", Set.of("EMPLOYEES"));
+    lint.record("dj-database", map("{\"ID\": \"dj/northwind\", \"tables\": {\"EMPLOYEES\": "
+        + "{\"tableLayout\": {\"widget\": \"page\", \"children\": ["
+        + "{\"widget\": \"table\", \"table\": \"EMPLOYEES\"},"
+        + "{\"widget\": \"analytics\", \"table\": \"EMPLOYEE\"}]}}}}"));
+    List<Finding> tables =
+        lint.findings.stream().filter(f -> f.rule().equals("unknown-table")).toList();
+    Assertions.assertEquals(1, tables.size(), all(lint));
+    Assertions.assertEquals("/tables/EMPLOYEES/tableLayout/children/1", tables.get(0).path());
+
+    // outside a database record, the database is not known
+    layout(lint, "{\"widget\": \"analytics\", \"table\": \"EMPLOYEE\"}");
+    Assertions.assertEquals(1,
+        lint.findings.stream().filter(f -> f.rule().equals("unknown-table")).count(), all(lint));
+  }
+
+  @Test
   public void json() throws Exception {
     Linter lint = new Linter();
     Assertions.assertEquals("no warnings", lint.text());

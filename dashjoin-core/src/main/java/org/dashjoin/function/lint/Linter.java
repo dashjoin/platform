@@ -66,6 +66,15 @@ public class Linter {
   public Set<String> functions;
   public Set<String> libraries;
 
+  /**
+   * database (without dj/) to its tables; null: tables are not checked, neither are those of a
+   * database missing from the map (e.g. its metadata has not been read)
+   */
+  public Map<String, Set<String>> tables;
+
+  /** while walking a database record: its name (without dj/), see Node.database */
+  String layoutDatabase;
+
   /** query ID to its type (read, write) */
   public final Map<String, String> queryTypes = new HashMap<>();
 
@@ -203,7 +212,12 @@ public class Linter {
         layout(file, "/layout", tree.get("layout"));
 
     if (folder.equals("dj-database")) {
-      databaseLayouts(file, "", tree);
+      layoutDatabase = item.get("ID") == null ? null : Rules.stripDj("" + item.get("ID"));
+      try {
+        databaseLayouts(file, "", tree);
+      } finally {
+        layoutDatabase = null;
+      }
       metadata(file, item);
     }
 
@@ -239,6 +253,7 @@ public class Linter {
 
     Node node = new Node(Kind.LAYOUT, file, path, tree);
     node.widget = node.text("widget");
+    node.database = layoutDatabase;
     // a template (e.g. "${pk[0]}" in the config/widget preview) names the widget at runtime
     if (node.widget != null && node.widget.contains("${"))
       return;
@@ -248,7 +263,8 @@ public class Linter {
       return;
     for (Entry<String, JsonNode> e : tree.properties()) {
       String kind = catalog.reference(node.widget, e.getKey());
-      if (kind != null && e.getValue().isTextual())
+      // tables: the unknown-table rule, which needs the widget's database
+      if (kind != null && !kind.equals("table") && e.getValue().isTextual())
         reference(file, path + "/" + escape(e.getKey()), tree, kind, e.getValue().asText(),
             "widget " + node.widget, node.widget);
       if (catalog.isForm(node.widget, e.getKey()))

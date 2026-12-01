@@ -27,9 +27,9 @@ public class WidgetCatalog {
   /**
    * a widget's properties (the common ones included; null: any property, e.g. a config/widget),
    * the deprecation messages of its deprecated properties (the common ones included), the
-   * properties that name a query or a database, the properties that hold a form, the properties
-   * that hold a JSONata expression (the common ones included) and the deprecation message of the
-   * widget itself (null if not deprecated)
+   * properties that name a query, a database or a table, the properties that hold a form, the
+   * properties that hold a JSONata expression (the common ones included) and the deprecation
+   * message of the widget itself (null if not deprecated)
    */
   record Widget(Set<String> properties, Map<String, String> deprecations,
       Map<String, String> references, Set<String> forms, Set<String> expressions,
@@ -151,6 +151,8 @@ public class WidgetCatalog {
             references.put(p.getKey(), "query");
           if (ref.equals("#/$defs/database"))
             references.put(p.getKey(), "database");
+          if (ref.equals("#/$defs/table"))
+            references.put(p.getKey(), "table");
           if (ref.equals("#/$defs/form"))
             forms.add(p.getKey());
         }
@@ -217,7 +219,7 @@ public class WidgetCatalog {
     return formDeprecations.get(key);
   }
 
-  /** query or database if the property names one, else null */
+  /** query, database or table if the property names one, else null */
   public String reference(String widget, String property) {
     Widget w = widgets.get(widget);
     return w == null ? null : w.references().get(property);

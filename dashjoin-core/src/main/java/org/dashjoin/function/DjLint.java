@@ -2,12 +2,15 @@ package org.dashjoin.function;
 
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Map.Entry;
 import org.dashjoin.function.lint.Linter;
 import org.dashjoin.function.lint.Rules;
+import org.dashjoin.model.AbstractDatabase;
 import org.dashjoin.util.Home;
 
 /**
@@ -86,6 +89,11 @@ public class DjLint extends AbstractFunction<Map<String, Object>, Object> {
     lint.settings(arg);
 
     lint.defineAll();
+    lint.tables = new HashMap<>();
+    for (AbstractDatabase db : services.getConfig().getDatabases())
+      // no metadata (yet), e.g. the database is offline: its tables are not checked
+      if (db.ID != null && db.tables != null && !db.tables.isEmpty())
+        lint.tables.put(Rules.stripDj(db.ID), new HashSet<>(db.tables.keySet()));
     for (Entry<String, List<Map<String, Object>>> e : records.entrySet())
       for (Map<String, Object> item : e.getValue())
         lint.define(e.getKey(), item);

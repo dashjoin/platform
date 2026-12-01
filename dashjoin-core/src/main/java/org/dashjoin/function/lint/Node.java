@@ -30,6 +30,12 @@ public class Node {
   /** LAYOUT: the widget id; REFERENCE from a layout: the widget that holds it */
   public String widget;
 
+  /**
+   * LAYOUT: the database whose table or record layout holds the widget (without dj/), null
+   * outside a database record
+   */
+  public String database;
+
   /** FORM: an edit / create form (table schema), which carries the column metadata */
   public boolean tableSchema;
 

@@ -109,7 +109,7 @@ public class Rules {
     }
   }
 
-  static String stripDj(String database) {
+  public static String stripDj(String database) {
     return database.startsWith("dj/") ? database.substring("dj/".length()) : database;
   }
 
@@ -253,6 +253,32 @@ public class Rules {
         if (n.has("url") && !n.value.get("url").isTextual())
           lint.report(n, "url property must be a string: " + n.value.get("url"));
       });
+
+  /**
+   * a table that the widget's database (its database property, else the database whose table /
+   * record layout holds it) does not have - per the database's metadata (Linter.tables)
+   */
+  static final LintRule UNKNOWN_TABLE = LintRule.of("unknown-table", WARNING, LAYOUT, (n, lint) -> {
+    if (n.widget == null || lint.tables == null)
+      return;
+    String db = n.has("database") ? n.text("database") : n.database;
+    if (db == null || computed(db))
+      return;
+    Set<String> known = lint.tables.get(stripDj(db));
+    if (known == null)
+      return;
+    for (Entry<String, JsonNode> e : n.value.properties())
+      if ("table".equals(lint.catalog.reference(n.widget, e.getKey()))
+          && e.getValue().isTextual() && !computed(e.getValue().asText())
+          && !known.contains(e.getValue().asText()))
+        lint.report(n, "unknown table in widget " + n.widget + ": " + e.getValue().asText()
+            + " (database " + stripDj(db) + ")");
+  });
+
+  /** a value computed at runtime (template or expression), not a name */
+  static boolean computed(String value) {
+    return value.contains("$") || value.contains("{");
+  }
 
   // forms
 
@@ -595,8 +621,8 @@ public class Rules {
   public static final List<LintRule> ALL = List.of(DANGLING_POINTER, UNIT_TEST, NAME_MISMATCH,
       MISSING_TYPE, PARENT_MISMATCH, ID_NOT_PARENT_NAME, ID_PREFIX, REF_NOT_PK, MISSING_WIDGET,
       UNKNOWN_WIDGET, DEPRECATED_WIDGET, UNKNOWN_PROPERTY, DEPRECATED_PROPERTY, QUERY_IGNORED,
-      URL_NOT_STRING, FORM_NOT_OBJECT, UNKNOWN_INPUT, MISSING_OPTIONS, OPTIONS_NOT_SELECT,
-      FILE_SETTING, UNKNOWN_FORM_PROPERTY, DEPRECATED_FORM_PROPERTY, EMPTY_EXPRESSION, EXPRESSION_SYNTAX, EXPRESSION_RUN,
+      URL_NOT_STRING, UNKNOWN_TABLE, FORM_NOT_OBJECT, UNKNOWN_INPUT, MISSING_OPTIONS,
+      OPTIONS_NOT_SELECT, FILE_SETTING, UNKNOWN_FORM_PROPERTY, DEPRECATED_FORM_PROPERTY, EMPTY_EXPRESSION, EXPRESSION_SYNTAX, EXPRESSION_RUN,
       UNKNOWN_REFERENCE, WRITE_QUERY_IN_WIDGET, MISSING_QUERY_ARGUMENTS, EVAL_DATA,
       AD_HOC_QUERY_CONCAT, HTML_SINK_RULE, UNUSED, ORPHANED_FILE);
 }
