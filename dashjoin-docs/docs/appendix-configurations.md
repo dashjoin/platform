@@ -461,6 +461,20 @@ Limits how many devices a user can be logged in on at the same time. The newest 
   }
 }
 ```
+### lint
+App-wide settings of the lint ($djLint and the Lint page, /page/Lint): the unused rule is switched off and unknown widget properties are reported as errors instead of warnings. Severities are error, warning or hint. The rule IDs are shown in brackets at the end of each finding on the Lint page. The arguments of a $djLint call override this setting
+```json
+{
+  "ID" : "lint",
+  "type" : "json",
+  "json" : {
+    "ignore" : [ "unused" ],
+    "severity" : {
+      "unknown-property" : "error"
+    }
+  }
+}
+```
 ### tenantusers
 user@example.org is allowed (active) on the platform and is in the role 'authenticated'
 ```json

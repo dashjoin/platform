@@ -384,7 +384,7 @@ public class DjLintTest {
     Assertions.assertEquals("unknown-property", prop.rule());
     Assertions.assertEquals(Severity.WARNING, prop.severity());
     Assertions.assertEquals(
-        "model/page/test.json: warning: unknown property for widget text: titel (at /layout/children/1)",
+        "model/page/test.json: warning: unknown property for widget text: titel (at /layout/children/1) [unknown-property]",
         prop.text());
   }
 
@@ -438,6 +438,53 @@ public class DjLintTest {
     Linter lint = new Linter().ignore(List.of("unknown-property"));
     layout(lint, "{\"widget\": \"text\", \"titel\": \"x\"}");
     Assertions.assertEquals(0, lint.findings.size(), all(lint));
+  }
+
+  @Test
+  public void settingIgnore() throws Exception {
+    Linter lint = new Linter().settings(map("{\"ignore\": [\"unknown-property\"]}"));
+    layout(lint, "{\"widget\": \"text\", \"titel\": \"x\"}");
+    Assertions.assertEquals(0, lint.findings.size(), all(lint));
+    // other rules still run
+    layout(lint, "{\"widget\": \"tabel\"}");
+    Assertions.assertEquals(1, lint.findings.size(), all(lint));
+  }
+
+  @Test
+  public void settingSeverity() throws Exception {
+    Linter lint = new Linter()
+        .settings(map("{\"severity\": {\"unknown-property\": \"error\", \"unknown-widget\": \"Hint\"}}"));
+    layout(lint, "{\"widget\": \"text\", \"titel\": \"x\"}");
+    layout(lint, "{\"widget\": \"tabel\"}");
+    Assertions.assertEquals(2, lint.findings.size(), all(lint));
+    Assertions.assertEquals(Severity.ERROR, lint.findings.get(0).severity());
+    Assertions.assertEquals(Severity.HINT, lint.findings.get(1).severity());
+    // errors carry no severity in the text output
+    Assertions.assertTrue(lint.text().startsWith(PAGE + ": unknown property"), lint.text());
+    Assertions.assertTrue(lint.text().contains(PAGE + ": hint: unknown widget"), lint.text());
+  }
+
+  @Test
+  public void settingUnknownSeverity() throws Exception {
+    Exception e = Assertions.assertThrows(IllegalArgumentException.class,
+        () -> new Linter().settings(map("{\"severity\": {\"unused\": \"fatal\"}}")));
+    Assertions.assertTrue(e.getMessage().contains("unknown lint severity: fatal"), e.getMessage());
+  }
+
+  @Test
+  public void argumentsOverrideSetting() throws Exception {
+    // the app setting ignores unknown-property and makes unknown-widget a hint; the call's
+    // arguments (applied after it) run unknown-property again as a hint and ignore unknown-widget
+    Linter lint = new Linter()
+        .settings(map("{\"ignore\": [\"unknown-property\"], "
+            + "\"severity\": {\"unknown-widget\": \"hint\"}}"))
+        .settings(map("{\"ignore\": [\"unknown-widget\"], "
+            + "\"severity\": {\"unknown-property\": \"hint\"}}"));
+    layout(lint, "{\"widget\": \"text\", \"titel\": \"x\"}");
+    layout(lint, "{\"widget\": \"tabel\"}");
+    Assertions.assertEquals(1, lint.findings.size(), all(lint));
+    Assertions.assertEquals("unknown-property", lint.findings.get(0).rule());
+    Assertions.assertEquals(Severity.HINT, lint.findings.get(0).severity());
   }
 
   @Test

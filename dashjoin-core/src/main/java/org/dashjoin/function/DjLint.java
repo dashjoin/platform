@@ -2,7 +2,6 @@ package org.dashjoin.function;
 
 import java.util.ArrayList;
 import java.util.Arrays;
-import java.util.Collection;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -17,7 +16,11 @@ import org.dashjoin.util.Home;
  * (/assets/schema/widgets.json), the same declarations the new UI and VS Code use.
  *
  * Arguments (optional): {"format": "json"} returns the findings as a list of {file, path, rule,
- * severity, message} instead of text; {"ignore": ["rule-id", ...]} switches rules off.
+ * severity, message} instead of text; {"ignore": ["rule-id", ...]} switches rules off;
+ * {"severity": {"rule-id": "error" | "warning" | "hint"}} changes their severity.
+ *
+ * The app-wide settings are the dj-config record "lint" (type json, the value has the same ignore
+ * and severity keys). The arguments override it.
  */
 public class DjLint extends AbstractFunction<Map<String, Object>, Object> {
 
@@ -50,6 +53,9 @@ public class DjLint extends AbstractFunction<Map<String, Object>, Object> {
   /**
    * the folders that define what the App references (dj-role) or are linted, in this order
    */
+  /** the dj-config record holding the app's lint settings */
+  public static final String SETTING = "lint";
+
   static final List<String> FOLDERS = Arrays.asList("dj-role", "Dashjoin", "dj-query-catalog",
       "widget", "page", "dj-database", "dj-function", "dj-config", "dj-library");
 
@@ -59,8 +65,6 @@ public class DjLint extends AbstractFunction<Map<String, Object>, Object> {
       throw new Exception("must be admin to lint the App");
 
     Linter lint = new Linter();
-    if (arg != null && arg.get("ignore") instanceof Collection<?> ignore)
-      lint.ignore(ignore.stream().map(String::valueOf).toList());
     lint.modelDir = Home.get().getFile("model");
     lint.unitTests = test -> {
       try {
@@ -75,6 +79,11 @@ public class DjLint extends AbstractFunction<Map<String, Object>, Object> {
     for (String folder : FOLDERS)
       records.put(folder, new ArrayList<>(
           expressionService.getData().all(sc, "config", folder, null, null, null, false, null)));
+
+    for (Map<String, Object> setting : records.get("dj-config"))
+      if (SETTING.equals(setting.get("ID")) && setting.get("json") instanceof Map<?, ?> value)
+        lint.settings(value);
+    lint.settings(arg);
 
     lint.defineAll();
     for (Entry<String, List<Map<String, Object>>> e : records.entrySet())

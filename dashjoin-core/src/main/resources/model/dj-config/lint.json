@@ -1,0 +1,10 @@
+{
+	"ID": "lint",
+	"description": "Settings of the app's lint ($djLint, the Lint page): {\"ignore\": [\"rule-id\", ...]} switches rules off, {\"severity\": {\"rule-id\": \"error\" | \"warning\" | \"hint\"}} changes their severity",
+	"category": "app",
+	"type": "json",
+	"json": {
+		"ignore": [],
+		"severity": {}
+	}
+}

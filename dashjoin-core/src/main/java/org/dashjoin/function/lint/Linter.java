@@ -36,6 +36,9 @@ import com.fasterxml.jackson.databind.node.ObjectNode;
  * lint.findings
  * </pre>
  *
+ * Rules can be switched off (ignore) and given another severity (severity), e.g. from the
+ * dj-config record "lint" (settings).
+ *
  * The sets of defined items (roles, databases, queries, functions, libraries) are null until
  * defineAll() is called; references of an unknown kind are not checked (e.g. in unit tests).
  */
@@ -50,6 +53,9 @@ public class Linter {
 
   /** rule IDs not to run */
   final Set<String> ignore = new HashSet<>();
+
+  /** severities that replace the rules' own */
+  final Map<String, Severity> severity = new HashMap<>();
 
   WidgetCatalog catalog;
 
@@ -91,6 +97,31 @@ public class Linter {
   /** do not run these rules */
   public Linter ignore(Collection<String> ruleIds) {
     ignore.addAll(ruleIds);
+    return this;
+  }
+
+  /** report the findings of this rule with the given severity */
+  public Linter severity(String ruleId, Severity severity) {
+    this.severity.put(ruleId, severity);
+    return this;
+  }
+
+  /**
+   * applies settings like the dj-config record "lint" holds: {"ignore": ["rule-id", ...],
+   * "severity": {"rule-id": "error" | "warning" | "hint"}}. Settings applied later override
+   * earlier ones: a rule given a severity runs again, even if it was ignored before
+   */
+  public Linter settings(Map<?, ?> settings) {
+    if (settings == null)
+      return this;
+    if (settings.get("severity") instanceof Map<?, ?> map)
+      for (Entry<?, ?> e : map.entrySet()) {
+        String id = String.valueOf(e.getKey());
+        severity(id, Severity.parse(String.valueOf(e.getValue())));
+        ignore.remove(id);
+      }
+    if (settings.get("ignore") instanceof Collection<?> c)
+      ignore(c.stream().map(String::valueOf).toList());
     return this;
   }
 
@@ -478,7 +509,8 @@ public class Linter {
   }
 
   public void report(String file, String path, String message) {
-    findings.add(new Finding(file, path, rule.id(), rule.severity(), message));
+    findings.add(new Finding(file, path, rule.id(),
+        severity.getOrDefault(rule.id(), rule.severity()), message));
   }
 
   /** the findings as text, one per line */

@@ -667,7 +667,7 @@
 	],
 	"djLint": [
 		{
-			"description": "Scans the current app for errors and warnings",
+			"description": "Scans the current app for errors and warnings, with the app-wide settings of the dj-config record lint. Each finding ends with the ID of the rule that reported it in brackets, e.g. [unknown-property]",
 			"code": "$djLint()",
 			"output": "errors and warnings"
 		},
@@ -680,6 +680,19 @@
 					"path": "/layout/children/1",
 					"rule": "unknown-property",
 					"severity": "warning",
+					"message": "unknown property for widget text: titel"
+				}
+			]
+		},
+		{
+			"description": "Changes the severity of rules (error, warning or hint) for this call; ignore and severity override the dj-config record lint",
+			"code": "$djLint({'format': 'json', 'severity': {'unknown-property': 'error'}})",
+			"output": [
+				{
+					"file": "model/page/Info.json",
+					"path": "/layout/children/1",
+					"rule": "unknown-property",
+					"severity": "error",
 					"message": "unknown property for widget text: titel"
 				}
 			]

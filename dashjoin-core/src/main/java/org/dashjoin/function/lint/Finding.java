@@ -13,11 +13,14 @@ import java.util.Map;
 public record Finding(String file, String path, String rule, Severity severity, String message) {
 
   /**
-   * one line of the text output: file, severity (errors have none), message and location
+   * one line of the text output: file, severity (errors have none), message, location and the
+   * rule's ID in brackets - the ID to use in the dj-config record lint to switch the rule off or
+   * change its severity
    */
   public String text() {
     return file + ": " + (severity == Severity.ERROR ? "" : severity.name().toLowerCase() + ": ")
-        + message + (path == null || path.isEmpty() ? "" : " (at " + path + ")");
+        + message + (path == null || path.isEmpty() ? "" : " (at " + path + ")") + " [" + rule
+        + "]";
   }
 
   public Map<String, Object> toMap() {

@@ -1479,6 +1479,21 @@ CODE: {
   }
 }
 
+TITLE: lint
+DESCRIPTION: App-wide settings of the lint ($djLint and the Lint page, /page/Lint): the unused rule is switched off and unknown widget properties are reported as errors instead of warnings. Severities are error, warning or hint. The rule IDs are shown in brackets at the end of each finding on the Lint page. The arguments of a $djLint call override this setting
+FILE: model/dj-config/lint.json
+LANGUAGE: json
+CODE: {
+  "ID" : "lint",
+  "type" : "json",
+  "json" : {
+    "ignore" : [ "unused" ],
+    "severity" : {
+      "unknown-property" : "error"
+    }
+  }
+}
+
 TITLE: tenantusers
 DESCRIPTION: user@example.org is allowed (active) on the platform and is in the role 'authenticated'
 FILE: model/tenantusers/user%40example.org.json
@@ -2044,7 +2059,7 @@ LANGUAGE: jsonata
 CODE: $wait('delayed by 1 second', 1000)
 
 TITLE: djLint
-DESCRIPTION: Scans the current app for errors and warnings
+DESCRIPTION: Scans the current app for errors and warnings, with the app-wide settings of the dj-config record lint. Each finding ends with the ID of the rule that reported it in brackets, e.g. [unknown-property]
 LANGUAGE: jsonata
 CODE: $djLint()
 
@@ -2052,6 +2067,11 @@ TITLE: djLint
 DESCRIPTION: Returns the findings as a list (each with the rule that reported it, its severity and the location in the file); rules can be switched off by ID
 LANGUAGE: jsonata
 CODE: $djLint({'format': 'json', 'ignore': ['unused']})
+
+TITLE: djLint
+DESCRIPTION: Changes the severity of rules (error, warning or hint) for this call; ignore and severity override the dj-config record lint
+LANGUAGE: jsonata
+CODE: $djLint({'format': 'json', 'severity': {'unknown-property': 'error'}})
 
 TITLE: collectMetadata
 DESCRIPTION: Reconnects the database and picks up any schema changes
