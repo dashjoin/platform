@@ -447,6 +447,13 @@ public class SQLDatabase extends AbstractDatabase {
     return obj;
   }
 
+  /**
+   * DBs without ILIKE whose LIKE is case-sensitive by default
+   */
+  boolean likeIsCaseSensitive() {
+    return url.startsWith("jdbc:db2:") || url.startsWith("jdbc:oracle:");
+  }
+
   boolean supportsIlike() {
     if (url.startsWith("jdbc:mariadb:") || url.startsWith("jdbc:jtds:")
         || url.startsWith("jdbc:sqlserver") || url.startsWith("jdbc:sqlite")
@@ -647,7 +654,13 @@ public class SQLDatabase extends AbstractDatabase {
             if (arg1 != null)
               if (supportsIlike())
                 where.add(col + " ILIKE " + arg1);
-              else
+              else if (likeIsCaseSensitive()) {
+                // uppercase the value here, DB2 rejects upper() on an untyped parameter marker
+                String key = ((String) arg1).substring(2, ((String) arg1).length() - 1);
+                if (params.get(key) instanceof String)
+                  params.put(key, ((String) params.get(key)).toUpperCase());
+                where.add("upper(" + col + ") LIKE " + arg1);
+              } else
                 where.add(col + " LIKE " + arg1);
             break;
           case NOT_EQUALS:
