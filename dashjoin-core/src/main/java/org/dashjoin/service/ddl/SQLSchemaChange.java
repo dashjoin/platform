@@ -80,8 +80,15 @@ public class SQLSchemaChange implements SchemaChange {
 
   @Override
   public void alterColumn(String table, String column, String newType) throws SQLException {
+    if (db.url.startsWith("jdbc:sqlite:"))
+      throw new SQLException("Changing column types is not supported on SQLite");
     try (Connection con = db.getConnection()) {
       try (Statement stmt = con.createStatement()) {
+        if (db.url.startsWith("jdbc:oracle:")) {
+          stmt.execute("ALTER TABLE " + db.q(table) + " MODIFY (" + db.q(column) + " "
+              + t(table, column, newType) + ")");
+          return;
+        }
         String typeKeyword = db.url.startsWith("jdbc:postgres") ? "TYPE " : "";
         if (db.url.startsWith("jdbc:db2:"))
           typeKeyword = " SET DATA TYPE ";
