@@ -689,11 +689,13 @@ public class SQLDatabase extends AbstractDatabase {
         }
       }
 
-    String subselect = info == null ? "" : "(" + info.query + ") as ";
+    // a subquery alias takes no schema prefix, and Oracle does not allow AS before it
+    String from = info == null ? schema() + q(s.name)
+        : "(" + info.query + ")" + (url.startsWith("jdbc:oracle:") ? " " : " as ") + q(s.name);
     // SQL Server has no LIMIT, use TOP
     boolean top = url.startsWith("jdbc:sqlserver") || url.startsWith("jdbc:jtds:");
-    String select = "select " + (top ? "top 1000 " : "") + String.join(", ", project) + " from "
-        + subselect + schema() + q(s.name);
+    String select =
+        "select " + (top ? "top 1000 " : "") + String.join(", ", project) + " from " + from;
 
     if (!where.isEmpty())
       select += " where " + String.join(" and ", where);
