@@ -580,19 +580,19 @@ public class SQLDatabase extends AbstractDatabase {
               add = "avg(" + col + ")";
               break;
             case COUNT:
-              add = "count (" + col + ")";
+              add = "count(" + col + ")";
               break;
             case COUNT_DISTINCT:
-              add = "count (distinct " + col + ")";
+              add = "count(distinct " + col + ")";
               break;
             case GROUP_BY:
               add = col;
               break;
             case GROUP_CONCAT:
-              add = "group_concat (" + col + ")";
+              add = "group_concat(" + col + ")";
               break;
             case GROUP_CONCAT_DISTINCT:
-              add = "group_concat (distinct " + col + ")";
+              add = "group_concat(distinct " + col + ")";
               break;
             case MAX:
               add = "max(" + col + ")";
@@ -608,7 +608,7 @@ public class SQLDatabase extends AbstractDatabase {
               break;
           }
         else if (isGroupBy)
-          add = "count (" + col + ")";
+          add = "count(" + col + ")";
 
         if (a.alias != null)
           add = add + " as " + q(a.alias);
