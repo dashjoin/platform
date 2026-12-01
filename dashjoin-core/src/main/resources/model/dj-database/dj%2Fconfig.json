@@ -345,9 +345,7 @@
           "type": "string",
           "title": "name",
           "createOnly": true,
-          "class": "sm:col-span-6 lg:col-span-3",
-          "pattern": "^(?!(search|page|full|login|setup|assets|rest|static|auth-callback|table|resource)$)",
-          "errorMessage": "Databases must not be called search, page, full, login, setup, assets, rest, static, auth-callback, table or resource - these are app URL paths"
+          "class": "sm:col-span-6 lg:col-span-3"
         },
         "comment": {
           "ID": "dj/config/dj-database/comment",
