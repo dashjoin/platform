@@ -690,8 +690,10 @@ public class SQLDatabase extends AbstractDatabase {
       }
 
     String subselect = info == null ? "" : "(" + info.query + ") as ";
-    String select =
-        "select " + String.join(", ", project) + " from " + subselect + schema() + q(s.name);
+    // SQL Server has no LIMIT, use TOP
+    boolean top = url.startsWith("jdbc:sqlserver") || url.startsWith("jdbc:jtds:");
+    String select = "select " + (top ? "top 1000 " : "") + String.join(", ", project) + " from "
+        + subselect + schema() + q(s.name);
 
     if (!where.isEmpty())
       select += " where " + String.join(" and ", where);
@@ -708,7 +710,10 @@ public class SQLDatabase extends AbstractDatabase {
     // System.out.println(select);
 
     QueryAndParams res = new QueryAndParams();
-    res.query = select + " limit 1000";
+    if (url.startsWith("jdbc:oracle:"))
+      res.query = select + " fetch first 1000 rows only";
+    else
+      res.query = select + (top ? "" : " limit 1000");
     res.params = params;
     return res;
   }

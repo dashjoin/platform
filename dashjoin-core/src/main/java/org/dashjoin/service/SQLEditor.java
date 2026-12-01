@@ -52,6 +52,7 @@ import net.sf.jsqlparser.schema.Column;
 import net.sf.jsqlparser.statement.Statement;
 import net.sf.jsqlparser.statement.select.AllColumns;
 import net.sf.jsqlparser.statement.select.Distinct;
+import net.sf.jsqlparser.statement.select.Fetch;
 import net.sf.jsqlparser.statement.select.FromItem;
 import net.sf.jsqlparser.statement.select.GroupByElement;
 import net.sf.jsqlparser.statement.select.Join;
@@ -62,6 +63,7 @@ import net.sf.jsqlparser.statement.select.Select;
 import net.sf.jsqlparser.statement.select.SelectBody;
 import net.sf.jsqlparser.statement.select.SelectExpressionItem;
 import net.sf.jsqlparser.statement.select.SelectItem;
+import net.sf.jsqlparser.statement.select.Top;
 
 /**
  * SQL implementation of the query editor backend
@@ -124,15 +126,50 @@ public class SQLEditor implements QueryEditorInternal {
     } else
       body.setDistinct(null);
 
-    if (ac.querylimit != null) {
-      Limit limit = new Limit();
-      limit.setRowCount(new LongValue(ac.querylimit));
-      body.setLimit(limit);
-    } else {
-      body.setLimit(null);
-    }
+    setQueryLimit(body, ac.querylimit);
 
     return prettyPrint(ac.database, body, ac.limit);
+  }
+
+  /**
+   * the row limit stated in the query: LIMIT n, TOP n (SQL Server) or FETCH FIRST n ROWS ONLY
+   * (Oracle), null if there is none
+   */
+  public static Integer getQueryLimit(PlainSelect body) {
+    if (body.getLimit() != null && body.getLimit().getRowCount() != null)
+      return Integer.parseInt(body.getLimit().getRowCount() + "");
+    if (body.getTop() != null && body.getTop().getExpression() instanceof LongValue
+        && !body.getTop().isPercentage())
+      return (int) ((LongValue) body.getTop().getExpression()).getValue();
+    if (body.getFetch() != null && body.getFetch().getFetchJdbcParameter() == null)
+      return (int) body.getFetch().getRowCount();
+    return null;
+  }
+
+  /**
+   * set the row limit in the dialect of the database, null removes it
+   */
+  void setQueryLimit(PlainSelect body, Integer querylimit) {
+    body.setLimit(null);
+    body.setTop(null);
+    body.setFetch(null);
+    if (querylimit == null)
+      return;
+    if (db.url.startsWith("jdbc:sqlserver") || db.url.startsWith("jdbc:jtds:")) {
+      Top top = new Top();
+      top.setExpression(new LongValue(querylimit));
+      body.setTop(top);
+    } else if (db.url.startsWith("jdbc:oracle:")) {
+      Fetch fetch = new Fetch();
+      fetch.setRowCount(querylimit);
+      fetch.setFetchParamFirst(body.getOffset() == null);
+      fetch.setFetchParam("ROWS");
+      body.setFetch(fetch);
+    } else {
+      Limit limit = new Limit();
+      limit.setRowCount(new LongValue(querylimit));
+      body.setLimit(limit);
+    }
   }
 
   @Override
@@ -649,7 +686,8 @@ public class SQLEditor implements QueryEditorInternal {
       }
 
     StringBuilder sql = new StringBuilder(prefix);
-    sql.append("SELECT" + (body.getDistinct() == null ? "" : " DISTINCT") + "\n  ");
+    sql.append("SELECT" + (body.getDistinct() == null ? "" : " DISTINCT")
+        + (body.getTop() == null ? "" : " " + body.getTop()) + "\n  ");
     sql.append(PlainSelect.getStringList(body.getSelectItems()));
 
     FromItem fromItem = body.getFromItem();
@@ -683,13 +721,15 @@ public class SQLEditor implements QueryEditorInternal {
     if (body.getOrderByElements() != null)
       sql.append("\nORDER BY\n  ")
           .append(PlainSelect.getFormatedList(body.getOrderByElements(), ""));
-    if (body.getLimit() != null) {
+    if (body.getLimit() != null)
       sql.append("\n" + body.getLimit().toString().substring(1));
-      limit = Integer.parseInt(body.getLimit().getRowCount() + "");
-    }
+    if (getQueryLimit(body) != null)
+      limit = getQueryLimit(body);
     if (body.getOffset() != null) {
       sql.append("\n" + body.getOffset().toString().substring(1));
     }
+    if (body.getFetch() != null)
+      sql.append("\n" + body.getFetch().toString().substring(1));
 
     // make sure we can parse the query again
     Statement pretty = CCJSqlParserUtil.parse(sql.toString());
@@ -739,8 +779,7 @@ public class SQLEditor implements QueryEditorInternal {
     samplesAndMetadata(res, tables);
 
     res.distinct = body.getDistinct() != null;
-    res.querylimit =
-        body.getLimit() == null ? null : Integer.parseInt(body.getLimit().getRowCount() + "");
+    res.querylimit = getQueryLimit(body);
     res.compatibilityError = compatibilityError(pretty);
 
     return res;

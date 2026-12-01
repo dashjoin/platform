@@ -95,8 +95,7 @@ public class TableName {
           return;
         body = (PlainSelect) select.getSelectBody();
         try {
-          if (body.getLimit() != null)
-            limit = Integer.parseInt(body.getLimit().getRowCount() + "");
+          limit = SQLEditor.getQueryLimit(body);
         } catch (Exception ignore) {
         }
       } catch (JSQLParserException e) {
