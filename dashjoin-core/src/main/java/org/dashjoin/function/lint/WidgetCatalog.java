@@ -28,15 +28,48 @@ public class WidgetCatalog {
    * a widget's properties (the common ones included; null: any property, e.g. a config/widget),
    * the deprecation messages of its deprecated properties (the common ones included), the
    * properties that name a query, a database, a table or columns, the properties that hold a form, the
-   * properties that hold a JSONata expression (the common ones included) and the deprecation
-   * message of the widget itself (null if not deprecated)
+   * properties that hold a JSONata expression (the common ones included), the JSON types each
+   * property allows (the common ones included; properties without a type are missing) and the
+   * deprecation message of the widget itself (null if not deprecated)
    */
   record Widget(Set<String> properties, Map<String, String> deprecations,
       Map<String, String> references, Set<String> forms, Set<String> expressions,
-      String deprecated) {
+      Map<String, Set<String>> types, String deprecated) {
   }
 
-  static final Widget ANY = new Widget(null, Map.of(), Map.of(), Set.of(), Set.of(), null);
+  static final Widget ANY =
+      new Widget(null, Map.of(), Map.of(), Set.of(), Set.of(), Map.of(), null);
+
+  /**
+   * the JSON types the declaration allows: its type (a name or a list of names), else that of the
+   * $defs entry it references; null if it has none
+   */
+  static Set<String> types(JsonNode declaration, JsonNode defs) {
+    JsonNode type = declaration.get("type");
+    if (type == null) {
+      String ref = declaration.path("$ref").asText();
+      if (!ref.startsWith("#/$defs/"))
+        return null;
+      type = defs.path(ref.substring("#/$defs/".length())).get("type");
+    }
+    if (type == null)
+      return null;
+    Set<String> res = new HashSet<>();
+    if (type.isArray())
+      type.forEach(t -> res.add(t.asText()));
+    else
+      res.add(type.asText());
+    return res;
+  }
+
+  /** adds the types of the properties that declare one to the map */
+  static void types(JsonNode properties, JsonNode defs, Map<String, Set<String>> map) {
+    for (Entry<String, JsonNode> p : properties.properties()) {
+      Set<String> types = types(p.getValue(), defs);
+      if (types != null)
+        map.put(p.getKey(), types);
+    }
+  }
 
   /** the content type widgets.json gives JSONata expressions */
   static final String JSONATA = "application/jsonata";
@@ -134,6 +167,8 @@ public class WidgetCatalog {
     JsonNode defs = source.path("$defs");
     Set<String> commonExpressions = new HashSet<>();
     expressions(source.get("common"), defs, commonExpressions);
+    Map<String, Set<String>> commonTypes = new HashMap<>();
+    types(source.get("common"), defs, commonTypes);
 
     widgets = new HashMap<>();
     for (Entry<String, JsonNode> w : source.get("widgets").properties()) {
@@ -142,6 +177,7 @@ public class WidgetCatalog {
       Map<String, String> references = new HashMap<>();
       Set<String> forms = new HashSet<>();
       Set<String> expressions = new HashSet<>(commonExpressions);
+      Map<String, Set<String>> types = new HashMap<>(commonTypes);
       JsonNode properties = w.getValue().get("properties");
       if (properties != null)
         for (Entry<String, JsonNode> p : properties.properties()) {
@@ -161,9 +197,10 @@ public class WidgetCatalog {
       if (properties != null) {
         deprecations(properties, deprecations);
         expressions(properties, defs, expressions);
+        types(properties, defs, types);
       }
       widgets.put(w.getKey(), new Widget(props, deprecations, references, forms, expressions,
-          deprecation(w.getValue())));
+          types, deprecation(w.getValue())));
     }
 
     formKeys = new HashSet<>();
@@ -240,6 +277,15 @@ public class WidgetCatalog {
   public Set<String> expressions(String widget) {
     Widget w = widgets.get(widget);
     return w == null ? Set.of() : Collections.unmodifiableSet(w.expressions());
+  }
+
+  /**
+   * the JSON types (string, number, integer, boolean, array, object, null) the widget's property
+   * allows, null if widgets.json gives none (or the widget is unknown or accepts any property)
+   */
+  public Set<String> types(String widget, String property) {
+    Widget w = widgets.get(widget);
+    return w == null ? null : w.types().get(property);
   }
 
   /** the inputs of a form field ("widget") */

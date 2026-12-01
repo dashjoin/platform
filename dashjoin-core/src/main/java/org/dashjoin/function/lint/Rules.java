@@ -275,6 +275,43 @@ public class Rules {
             + " (database " + stripDj(db) + ")");
   });
 
+  /** the JSON type of the value: string, integer, number, boolean, array, object or null */
+  static String jsonType(JsonNode value) {
+    if (value.isTextual())
+      return "string";
+    if (value.isIntegralNumber() || value.isNumber() && value.asDouble() % 1 == 0)
+      return "integer";
+    if (value.isNumber())
+      return "number";
+    if (value.isBoolean())
+      return "boolean";
+    if (value.isArray())
+      return "array";
+    if (value.isObject())
+      return "object";
+    return "null";
+  }
+
+  /**
+   * a widget property whose value has a type widgets.json does not allow, e.g. "card": "false" or
+   * "perPage": "10". url: see url-not-string
+   */
+  static final LintRule WRONG_TYPE = LintRule.of("wrong-type", WARNING, LAYOUT, (n, lint) -> {
+    if (n.widget == null)
+      return;
+    for (Entry<String, JsonNode> e : n.value.properties()) {
+      Set<String> types = lint.catalog.types(n.widget, e.getKey());
+      if (types == null || e.getKey().equals("url"))
+        continue;
+      String type = jsonType(e.getValue());
+      // an integer is a number as well
+      if (types.contains(type) || type.equals("integer") && types.contains("number"))
+        continue;
+      lint.report(n, "property " + e.getKey() + " of widget " + n.widget + " must be "
+          + String.join(" or ", new TreeSet<>(types)) + ", not " + type + ": " + e.getValue());
+    }
+  });
+
   /**
    * the database (without dj/) and table whose columns the widget's columns property lists, null
    * if not known: a table widget's table (not when it shows a query or expression), the current
@@ -672,14 +709,14 @@ public class Rules {
    */
   public static final List<String> SHAPE = List.of("missing-widget", "unknown-widget",
       "deprecated-widget", "unknown-property", "deprecated-property", "url-not-string",
-      "form-not-object", "unknown-input", "options-not-select", "file-setting",
+      "wrong-type", "form-not-object", "unknown-input", "options-not-select", "file-setting",
       "unknown-form-property", "deprecated-form-property");
 
   /** all rules, in the order they run on a node */
   public static final List<LintRule> ALL = List.of(DANGLING_POINTER, UNIT_TEST, NAME_MISMATCH,
       MISSING_TYPE, PARENT_MISMATCH, ID_NOT_PARENT_NAME, ID_PREFIX, REF_NOT_PK, MISSING_WIDGET,
       UNKNOWN_WIDGET, DEPRECATED_WIDGET, UNKNOWN_PROPERTY, DEPRECATED_PROPERTY, QUERY_IGNORED,
-      URL_NOT_STRING, UNKNOWN_TABLE, UNKNOWN_COLUMN, FORM_NOT_OBJECT, UNKNOWN_INPUT, MISSING_OPTIONS,
+      URL_NOT_STRING, WRONG_TYPE, UNKNOWN_TABLE, UNKNOWN_COLUMN, FORM_NOT_OBJECT, UNKNOWN_INPUT, MISSING_OPTIONS,
       OPTIONS_NOT_SELECT, FILE_SETTING, UNKNOWN_FORM_PROPERTY, DEPRECATED_FORM_PROPERTY, EMPTY_EXPRESSION, EXPRESSION_SYNTAX, EXPRESSION_RUN,
       UNKNOWN_REFERENCE, WRITE_QUERY_IN_WIDGET, MISSING_QUERY_ARGUMENTS, EVAL_DATA,
       AD_HOC_QUERY_CONCAT, HTML_SINK_RULE, UNUSED, ORPHANED_FILE);

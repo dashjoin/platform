@@ -726,6 +726,34 @@ public class DjLintTest {
   }
 
   @Test
+  public void wrongType() throws Exception {
+    // from widgets.json, also via $ref ($defs/perPage: integer) and type lists (title)
+    WidgetCatalog catalog = WidgetCatalog.get();
+    Assertions.assertEquals(Set.of("boolean"), catalog.types("table", "card"));
+    Assertions.assertEquals(Set.of("integer"), catalog.types("table", "perPage"));
+    Assertions.assertEquals(Set.of("string", "null"), catalog.types("text", "title"));
+    Assertions.assertNull(catalog.types("button", "properties"));
+
+    Linter lint = new Linter();
+    layout(lint, "{\"widget\": \"table\", \"card\": false, \"perPage\": 10, \"size\": 2.0, "
+        + "\"title\": null, \"columns\": [\"A\"], \"style\": {}}");
+    layout(lint, "{\"widget\": \"nope\", \"card\": \"false\"}");
+    layout(lint, "{\"widget\": \"spreadsheet\", \"url\": 1}");
+    Assertions.assertEquals(0, findings(lint, "wrong-type").size(), all(lint));
+
+    layout(lint, "{\"widget\": \"table\", \"card\": \"false\", \"perPage\": \"10\", "
+        + "\"size\": 1.5, \"columns\": \"A\", \"title\": 1}");
+    List<Finding> wrong = findings(lint, "wrong-type");
+    Assertions.assertEquals(5, wrong.size(), all(lint));
+    Assertions.assertTrue(all(lint).contains(
+        "property card of widget table must be boolean, not string: \"false\""), all(lint));
+    Assertions.assertTrue(
+        all(lint).contains("property title of widget table must be null or string, not integer"),
+        all(lint));
+    Assertions.assertEquals(Severity.WARNING, wrong.get(0).severity());
+  }
+
+  @Test
   public void json() throws Exception {
     Linter lint = new Linter();
     Assertions.assertEquals("no warnings", lint.text());
