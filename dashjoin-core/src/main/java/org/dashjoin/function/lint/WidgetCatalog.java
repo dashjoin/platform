@@ -27,14 +27,40 @@ public class WidgetCatalog {
   /**
    * a widget's properties (the common ones included; null: any property, e.g. a config/widget),
    * the deprecation messages of its deprecated properties (the common ones included), the
-   * properties that name a query or a database, the properties that hold a form and the
-   * deprecation message of the widget itself (null if not deprecated)
+   * properties that name a query or a database, the properties that hold a form, the properties
+   * that hold a JSONata expression (the common ones included) and the deprecation message of the
+   * widget itself (null if not deprecated)
    */
   record Widget(Set<String> properties, Map<String, String> deprecations,
-      Map<String, String> references, Set<String> forms, String deprecated) {
+      Map<String, String> references, Set<String> forms, Set<String> expressions,
+      String deprecated) {
   }
 
-  static final Widget ANY = new Widget(null, Map.of(), Map.of(), Set.of(), null);
+  static final Widget ANY = new Widget(null, Map.of(), Map.of(), Set.of(), Set.of(), null);
+
+  /** the content type widgets.json gives JSONata expressions */
+  static final String JSONATA = "application/jsonata";
+
+  /**
+   * the declaration holds a JSONata expression: its contentMediaType, or that of the $defs entry it
+   * references, is application/jsonata
+   */
+  static boolean isExpression(JsonNode declaration, JsonNode defs) {
+    if (JSONATA.equals(declaration.path("contentMediaType").asText()))
+      return true;
+    String ref = declaration.path("$ref").asText();
+    if (!ref.startsWith("#/$defs/"))
+      return false;
+    return JSONATA
+        .equals(defs.path(ref.substring("#/$defs/".length())).path("contentMediaType").asText());
+  }
+
+  /** adds the properties that hold a JSONata expression to the set */
+  static void expressions(JsonNode properties, JsonNode defs, Set<String> set) {
+    for (Entry<String, JsonNode> p : properties.properties())
+      if (isExpression(p.getValue(), defs))
+        set.add(p.getKey());
+  }
 
   /**
    * the message to report for a declaration marked "deprecated": true or carrying a
@@ -105,6 +131,9 @@ public class WidgetCatalog {
     source.get("common").fieldNames().forEachRemaining(common::add);
     Map<String, String> commonDeprecations = new HashMap<>();
     deprecations(source.get("common"), commonDeprecations);
+    JsonNode defs = source.path("$defs");
+    Set<String> commonExpressions = new HashSet<>();
+    expressions(source.get("common"), defs, commonExpressions);
 
     widgets = new HashMap<>();
     for (Entry<String, JsonNode> w : source.get("widgets").properties()) {
@@ -112,6 +141,7 @@ public class WidgetCatalog {
       Map<String, String> deprecations = new HashMap<>(commonDeprecations);
       Map<String, String> references = new HashMap<>();
       Set<String> forms = new HashSet<>();
+      Set<String> expressions = new HashSet<>(commonExpressions);
       JsonNode properties = w.getValue().get("properties");
       if (properties != null)
         for (Entry<String, JsonNode> p : properties.properties()) {
@@ -124,10 +154,12 @@ public class WidgetCatalog {
           if (ref.equals("#/$defs/form"))
             forms.add(p.getKey());
         }
-      if (properties != null)
+      if (properties != null) {
         deprecations(properties, deprecations);
-      widgets.put(w.getKey(),
-          new Widget(props, deprecations, references, forms, deprecation(w.getValue())));
+        expressions(properties, defs, expressions);
+      }
+      widgets.put(w.getKey(), new Widget(props, deprecations, references, forms, expressions,
+          deprecation(w.getValue())));
     }
 
     formKeys = new HashSet<>();
@@ -195,6 +227,15 @@ public class WidgetCatalog {
   public boolean isForm(String widget, String property) {
     Widget w = widgets.get(widget);
     return w != null && w.forms().contains(property);
+  }
+
+  /**
+   * the widget's properties that hold a JSONata expression (widgets.json: contentMediaType
+   * application/jsonata), empty if the widget is unknown or accepts any property
+   */
+  public Set<String> expressions(String widget) {
+    Widget w = widgets.get(widget);
+    return w == null ? Set.of() : Collections.unmodifiableSet(w.expressions());
   }
 
   /** the inputs of a form field ("widget") */

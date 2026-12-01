@@ -316,11 +316,24 @@ public class Linter {
         roles(file, path + "/" + escape(e.getKey()), e.getValue());
   }
 
+  /** PojoDatabase.EXPRESSION_FIELDS, checked in every tree */
+  static final Set<String> EXPRESSION_FIELD_SET = Set.of(PojoDatabase.EXPRESSION_FIELDS);
+
   /** widgets whose "actions" (legacy name "properties") map labels to expressions */
   static final Set<String> ACTION_WIDGETS = Set.of("table", "actionTable", "mdxeditor");
 
-  /** the expressions in a tree (PojoDatabase.EXPRESSION_FIELDS, table / actionTable actions) */
+  /**
+   * the expressions in a tree: PojoDatabase.EXPRESSION_FIELDS, a widget's JSONata properties
+   * (widgets.json) and table / actionTable actions
+   */
   public void expressions(String file, String path, JsonNode tree, boolean backendOnly) {
+    // per widget: e.g. columns is an expression in datagrid, a list of names in table
+    if (tree.get("widget") != null && tree.get("widget").isTextual())
+      for (String field : catalog.expressions(tree.get("widget").asText()))
+        if (!EXPRESSION_FIELD_SET.contains(field) && tree.get(field) != null
+            && tree.get(field).isTextual())
+          expression(file, path + "/" + escape(field), field, tree.get(field), backendOnly);
+
     if (tree.get("widget") != null && ACTION_WIDGETS.contains(tree.get("widget").asText()))
       for (String key : List.of("actions", "properties"))
         if (tree.get(key) != null && tree.get(key).isObject())

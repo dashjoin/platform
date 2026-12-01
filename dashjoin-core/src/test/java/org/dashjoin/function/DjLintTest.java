@@ -7,10 +7,12 @@ import java.util.Arrays;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import org.dashjoin.function.lint.Finding;
 import org.dashjoin.function.lint.Linter;
 import org.dashjoin.function.lint.Rules;
 import org.dashjoin.function.lint.Severity;
+import org.dashjoin.function.lint.WidgetCatalog;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -587,6 +589,39 @@ public class DjLintTest {
     lint.record("page", map(new String(
         getClass().getResourceAsStream("/model/page/ERDiagram.json").readAllBytes())));
     Assertions.assertFalse(rules(lint).contains("html-sink"), all(lint));
+  }
+
+  @Test
+  public void widgetExpressions() throws Exception {
+    // from widgets.json: properties typed $defs/expression (or contentMediaType
+    // application/jsonata), per widget
+    WidgetCatalog catalog = WidgetCatalog.get();
+    Assertions.assertTrue(catalog.expressions("aichat").contains("onChat"));
+    Assertions.assertTrue(
+        catalog.expressions("button").containsAll(List.of("schemaExpression", "onScan", "if")));
+    Assertions.assertTrue(catalog.expressions("datagrid").contains("columns"));
+    Assertions.assertFalse(catalog.expressions("table").contains("columns"));
+    Assertions.assertEquals(Set.of(), catalog.expressions("nope"));
+
+    Linter lint = new Linter();
+    expressions(lint, "{\"widget\": \"aichat\", \"onChat\": \"1 +\"}", false);
+    expressions(lint, "{\"widget\": \"datagrid\", \"columns\": \"(\"}", false);
+    Assertions.assertEquals(List.of("/onChat", "/columns"),
+        lint.findings.stream().map(Finding::path).toList(), all(lint));
+    Assertions.assertTrue(
+        lint.findings.stream().allMatch(f -> f.rule().equals("expression-syntax")), all(lint));
+
+    // not an expression in this widget, not a string, unknown widget
+    lint = new Linter();
+    expressions(lint, "{\"widget\": \"table\", \"columns\": [\"(\"]}", false);
+    expressions(lint, "{\"widget\": \"datagrid\", \"columns\": {\"a\": 1}}", false);
+    expressions(lint, "{\"widget\": \"nope\", \"onChat\": \"1 +\"}", false);
+    Assertions.assertEquals(0, lint.findings.size(), all(lint));
+
+    // in EXPRESSION_FIELDS as well: reported once
+    lint = new Linter();
+    expressions(lint, "{\"widget\": \"button\", \"if\": \"1 +\"}", false);
+    Assertions.assertEquals(1, lint.findings.size(), all(lint));
   }
 
   @Test
