@@ -8,9 +8,11 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Map.Entry;
+import java.util.Set;
 import org.dashjoin.function.lint.Linter;
 import org.dashjoin.function.lint.Rules;
 import org.dashjoin.model.AbstractDatabase;
+import org.dashjoin.model.Table;
 import org.dashjoin.util.Home;
 
 /**
@@ -90,10 +92,20 @@ public class DjLint extends AbstractFunction<Map<String, Object>, Object> {
 
     lint.defineAll();
     lint.tables = new HashMap<>();
+    lint.columns = new HashMap<>();
     for (AbstractDatabase db : services.getConfig().getDatabases())
       // no metadata (yet), e.g. the database is offline: its tables are not checked
-      if (db.ID != null && db.tables != null && !db.tables.isEmpty())
-        lint.tables.put(Rules.stripDj(db.ID), new HashSet<>(db.tables.keySet()));
+      if (db.ID != null && db.tables != null && !db.tables.isEmpty()) {
+        String name = Rules.stripDj(db.ID);
+        lint.tables.put(name, new HashSet<>(db.tables.keySet()));
+        Map<String, Set<String>> columns = new HashMap<>();
+        for (Entry<String, Table> t : db.tables.entrySet())
+          // no columns (yet): the table's columns are not checked
+          if (t.getValue() != null && t.getValue().properties != null
+              && !t.getValue().properties.isEmpty())
+            columns.put(t.getKey(), new HashSet<>(t.getValue().properties.keySet()));
+        lint.columns.put(name, columns);
+      }
     for (Entry<String, List<Map<String, Object>>> e : records.entrySet())
       for (Map<String, Object> item : e.getValue())
         lint.define(e.getKey(), item);

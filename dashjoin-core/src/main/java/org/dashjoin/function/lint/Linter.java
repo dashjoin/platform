@@ -72,8 +72,17 @@ public class Linter {
    */
   public Map<String, Set<String>> tables;
 
+  /**
+   * database (without dj/) to its tables to their columns; null: columns are not checked, neither
+   * are those of a table missing from the map
+   */
+  public Map<String, Map<String, Set<String>>> columns;
+
   /** while walking a database record: its name (without dj/), see Node.database */
   String layoutDatabase;
+
+  /** while walking a table's layouts in a database record: the table, see Node.table */
+  String layoutTable;
 
   /** query ID to its type (read, write) */
   public final Map<String, String> queryTypes = new HashMap<>();
@@ -214,7 +223,7 @@ public class Linter {
     if (folder.equals("dj-database")) {
       layoutDatabase = item.get("ID") == null ? null : Rules.stripDj("" + item.get("ID"));
       try {
-        databaseLayouts(file, "", tree);
+        databaseLayouts(file, "", tree, null);
       } finally {
         layoutDatabase = null;
       }
@@ -237,12 +246,16 @@ public class Linter {
   }
 
   /** the table and record layouts of a database */
-  void databaseLayouts(String file, String path, JsonNode tree) {
+  void databaseLayouts(String file, String path, JsonNode tree, String table) {
+    layoutTable = table;
     for (String layout : new String[] {"instanceLayout", "tableLayout"})
       if (tree.get(layout) != null)
         layout(file, path + "/" + layout, tree.get(layout));
+    layoutTable = null;
     for (Entry<String, JsonNode> e : tree.properties())
-      databaseLayouts(file, path + "/" + escape(e.getKey()), e.getValue());
+      // the entries of /tables are the tables
+      databaseLayouts(file, path + "/" + escape(e.getKey()), e.getValue(),
+          path.equals("/tables") ? e.getKey() : table);
   }
 
   /** a widget and its children */
@@ -254,6 +267,7 @@ public class Linter {
     Node node = new Node(Kind.LAYOUT, file, path, tree);
     node.widget = node.text("widget");
     node.database = layoutDatabase;
+    node.table = layoutTable;
     // a template (e.g. "${pk[0]}" in the config/widget preview) names the widget at runtime
     if (node.widget != null && node.widget.contains("${"))
       return;
@@ -263,8 +277,10 @@ public class Linter {
       return;
     for (Entry<String, JsonNode> e : tree.properties()) {
       String kind = catalog.reference(node.widget, e.getKey());
-      // tables: the unknown-table rule, which needs the widget's database
-      if (kind != null && !kind.equals("table") && e.getValue().isTextual())
+      // tables and columns: the unknown-table / unknown-column rules, which need the widget's
+      // database and table
+      if (kind != null && !kind.equals("table") && !kind.equals("columns")
+          && e.getValue().isTextual())
         reference(file, path + "/" + escape(e.getKey()), tree, kind, e.getValue().asText(),
             "widget " + node.widget, node.widget);
       if (catalog.isForm(node.widget, e.getKey()))

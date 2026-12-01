@@ -668,6 +668,63 @@ public class DjLintTest {
         lint.findings.stream().filter(f -> f.rule().equals("unknown-table")).count(), all(lint));
   }
 
+  static List<Finding> findings(Linter lint, String rule) {
+    return lint.findings.stream().filter(f -> f.rule().equals(rule)).toList();
+  }
+
+  @Test
+  public void unknownColumn() throws Exception {
+    Linter lint = new Linter();
+    // not checked without metadata
+    layout(lint, "{\"widget\": \"table\", \"database\": \"northwind\", \"table\": \"EMPLOYEES\", "
+        + "\"columns\": [\"NOPE\"]}");
+    Assertions.assertEquals(0, lint.findings.size(), all(lint));
+
+    lint.columns = Map.of("northwind", Map.of("EMPLOYEES", Set.of("EMPLOYEE_ID", "LAST_NAME"),
+        "ORDER/DETAILS", Set.of("ORDER_ID", "QUANTITY")));
+    layout(lint, "{\"widget\": \"table\", \"database\": \"dj/northwind\", "
+        + "\"table\": \"EMPLOYEES\", \"columns\": [\"LAST_NAME\", \"EMPLOYEE_ID\"]}");
+    layout(lint, "{\"widget\": \"editRelated\", "
+        + "\"prop\": \"dj/northwind/ORDER%2FDETAILS/ORDER_ID\", \"columns\": [\"QUANTITY\"]}");
+    // query / expression rows, computed names, unknown table, table or database not known
+    layout(lint, "{\"widget\": \"table\", \"database\": \"northwind\", \"table\": \"EMPLOYEES\", "
+        + "\"query\": \"list\", \"columns\": [\"NOPE\"]}");
+    layout(lint, "{\"widget\": \"table\", \"expression\": \"[]\", \"columns\": [\"NOPE\"]}");
+    layout(lint, "{\"widget\": \"table\", \"database\": \"northwind\", \"table\": \"${t}\", "
+        + "\"columns\": [\"NOPE\"]}");
+    layout(lint, "{\"widget\": \"table\", \"database\": \"northwind\", \"table\": \"OTHER\", "
+        + "\"columns\": [\"NOPE\"]}");
+    layout(lint, "{\"widget\": \"edit\", \"columns\": [\"NOPE\"]}");
+    layout(lint, "{\"widget\": \"actionTable\", \"columns\": [\"NOPE\"]}");
+    Assertions.assertEquals(0, findings(lint, "unknown-column").size(), all(lint));
+
+    layout(lint, "{\"widget\": \"table\", \"database\": \"northwind\", \"table\": \"EMPLOYEES\", "
+        + "\"columns\": [\"LAST_NAME\", \"LASTNAME\"]}");
+    layout(lint, "{\"widget\": \"editRelated\", "
+        + "\"prop\": \"dj/northwind/ORDER%2FDETAILS/ORDER_ID\", \"columns\": [\"QTY\"]}");
+    Assertions.assertEquals(2, findings(lint, "unknown-column").size(), all(lint));
+    Assertions.assertTrue(all(lint).contains(
+        "unknown column in widget table: LASTNAME (table northwind/EMPLOYEES)"), all(lint));
+    Assertions.assertTrue(all(lint).contains(
+        "unknown column in widget editRelated: QTY (table northwind/ORDER/DETAILS)"), all(lint));
+    Assertions.assertEquals(Severity.WARNING, findings(lint, "unknown-column").get(0).severity());
+
+    // in a table's layouts, edit / create / table use that table
+    lint = new Linter();
+    lint.columns = Map.of("northwind", Map.of("EMPLOYEES", Set.of("EMPLOYEE_ID", "LAST_NAME")));
+    lint.record("dj-database", map("{\"ID\": \"dj/northwind\", \"tables\": {\"EMPLOYEES\": {"
+        + "\"instanceLayout\": {\"widget\": \"page\", \"children\": ["
+        + "{\"widget\": \"edit\", \"columns\": [\"LAST_NAME\", \"FIRST\"]}]},"
+        + "\"tableLayout\": {\"widget\": \"page\", \"children\": ["
+        + "{\"widget\": \"create\", \"columns\": [\"EMPLOYEE_ID\"]},"
+        + "{\"widget\": \"table\", \"columns\": [\"ID\"]}]}}}}"));
+    List<Finding> columns = findings(lint, "unknown-column");
+    Assertions.assertEquals(2, columns.size(), all(lint));
+    Assertions.assertEquals("/tables/EMPLOYEES/instanceLayout/children/0", columns.get(0).path());
+    Assertions.assertTrue(columns.get(0).message().contains("FIRST"), all(lint));
+    Assertions.assertEquals("/tables/EMPLOYEES/tableLayout/children/1", columns.get(1).path());
+  }
+
   @Test
   public void json() throws Exception {
     Linter lint = new Linter();

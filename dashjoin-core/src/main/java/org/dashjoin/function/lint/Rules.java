@@ -275,6 +275,64 @@ public class Rules {
             + " (database " + stripDj(db) + ")");
   });
 
+  /**
+   * the database (without dj/) and table whose columns the widget's columns property lists, null
+   * if not known: a table widget's table (not when it shows a query or expression), the current
+   * table for edit / create, the table of editRelated's foreign key (prop)
+   */
+  static String[] columnsTable(Node n) {
+    String db = n.has("database") ? n.text("database") : n.database;
+    String table = n.has("table") ? n.text("table") : n.table;
+    switch (n.widget) {
+      case "table":
+        if (n.has("query") || n.has("expression"))
+          return null;
+        break;
+      case "edit":
+      case "create":
+        db = n.database;
+        table = n.table;
+        break;
+      case "editRelated":
+        // dj/<database>/<table>/<column>, the table URL-encoded
+        String[] prop = n.has("prop") ? n.text("prop").split("/") : new String[0];
+        if (prop.length != 4 || !prop[0].equals("dj"))
+          return null;
+        db = prop[1];
+        table = prop[2].replace("%2F", "/").replace("%25", "%");
+        break;
+      default:
+        return null;
+    }
+    if (db == null || table == null || computed(db) || computed(table))
+      return null;
+    return new String[] {stripDj(db), table};
+  }
+
+  /**
+   * a column that the widget's table (see columnsTable) does not have - per the database's
+   * metadata (Linter.columns)
+   */
+  static final LintRule UNKNOWN_COLUMN =
+      LintRule.of("unknown-column", WARNING, LAYOUT, (n, lint) -> {
+        if (n.widget == null || lint.columns == null)
+          return;
+        String[] dbTable = columnsTable(n);
+        if (dbTable == null)
+          return;
+        Set<String> known = lint.columns.getOrDefault(dbTable[0], Map.of()).get(dbTable[1]);
+        if (known == null)
+          return;
+        for (Entry<String, JsonNode> e : n.value.properties())
+          if ("columns".equals(lint.catalog.reference(n.widget, e.getKey()))
+              && e.getValue().isArray())
+            for (JsonNode column : e.getValue())
+              if (column.isTextual() && !computed(column.asText())
+                  && !known.contains(column.asText()))
+                lint.report(n, "unknown column in widget " + n.widget + ": " + column.asText()
+                    + " (table " + dbTable[0] + "/" + dbTable[1] + ")");
+      });
+
   /** a value computed at runtime (template or expression), not a name */
   static boolean computed(String value) {
     return value.contains("$") || value.contains("{");
@@ -621,7 +679,7 @@ public class Rules {
   public static final List<LintRule> ALL = List.of(DANGLING_POINTER, UNIT_TEST, NAME_MISMATCH,
       MISSING_TYPE, PARENT_MISMATCH, ID_NOT_PARENT_NAME, ID_PREFIX, REF_NOT_PK, MISSING_WIDGET,
       UNKNOWN_WIDGET, DEPRECATED_WIDGET, UNKNOWN_PROPERTY, DEPRECATED_PROPERTY, QUERY_IGNORED,
-      URL_NOT_STRING, UNKNOWN_TABLE, FORM_NOT_OBJECT, UNKNOWN_INPUT, MISSING_OPTIONS,
+      URL_NOT_STRING, UNKNOWN_TABLE, UNKNOWN_COLUMN, FORM_NOT_OBJECT, UNKNOWN_INPUT, MISSING_OPTIONS,
       OPTIONS_NOT_SELECT, FILE_SETTING, UNKNOWN_FORM_PROPERTY, DEPRECATED_FORM_PROPERTY, EMPTY_EXPRESSION, EXPRESSION_SYNTAX, EXPRESSION_RUN,
       UNKNOWN_REFERENCE, WRITE_QUERY_IN_WIDGET, MISSING_QUERY_ARGUMENTS, EVAL_DATA,
       AD_HOC_QUERY_CONCAT, HTML_SINK_RULE, UNUSED, ORPHANED_FILE);

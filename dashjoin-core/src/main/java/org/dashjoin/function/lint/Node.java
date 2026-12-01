@@ -36,6 +36,12 @@ public class Node {
    */
   public String database;
 
+  /**
+   * LAYOUT: the table whose table or record layout holds the widget, null outside a database
+   * record's tables
+   */
+  public String table;
+
   /** FORM: an edit / create form (table schema), which carries the column metadata */
   public boolean tableSchema;
 
