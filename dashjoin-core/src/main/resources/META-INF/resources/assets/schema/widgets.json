@@ -1574,6 +1574,7 @@
                         "pattern": {
                             "studio": true,
                             "type": "string",
+                            "format": "regex",
                             "description": "Regular expression the value must match"
                         },
                         "minLength": {

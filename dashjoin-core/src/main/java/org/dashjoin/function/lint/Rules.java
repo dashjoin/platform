@@ -26,6 +26,7 @@ import java.util.Set;
 import java.util.TreeSet;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import java.util.regex.PatternSyntaxException;
 import java.util.stream.Stream;
 import org.dashjoin.function.DjLint;
 import org.dashjoin.function.Function;
@@ -495,6 +496,25 @@ public class Rules {
           lint.report(n, key + " only allowed for file inputs: " + input(n));
   });
 
+  /**
+   * a form field's regular expression (e.g. pattern) that does not compile. Checked with Java's
+   * regular expressions; the browser's (JavaScript) differ in details, hence a warning
+   */
+  static final LintRule INVALID_PATTERN =
+      LintRule.of("invalid-pattern", WARNING, FORM, (n, lint) -> {
+        if (!n.value.isObject())
+          return;
+        for (String key : lint.catalog.formRegexKeys())
+          if (n.has(key) && n.value.get(key).isTextual())
+            try {
+              Pattern.compile(n.text(key));
+            } catch (PatternSyntaxException e) {
+              lint.report(n.file, n.path + "/" + Linter.escape(key),
+                  "invalid regular expression in " + key + ": " + e.getDescription()
+                      + " near index " + e.getIndex() + " of " + n.text(key));
+            }
+      });
+
   static final LintRule DEPRECATED_FORM_PROPERTY =
       LintRule.of("deprecated-form-property", WARNING, FORM, (n, lint) -> {
         if (!n.value.isObject())
@@ -788,8 +808,8 @@ public class Rules {
   public static final List<String> SHAPE = List.of(
       "missing-widget", "unknown-widget", "deprecated-widget", "unknown-property",
       "deprecated-property", "url-not-string", "wrong-type", "invalid-value", "form-not-object",
-      "unknown-input", "options-not-select", "file-setting", "unknown-form-property",
-      "deprecated-form-property");
+      "unknown-input", "options-not-select", "file-setting", "invalid-pattern",
+      "unknown-form-property", "deprecated-form-property");
 
   /** all rules, in the order they run on a node */
   public static final List<LintRule> ALL = List.of(
@@ -797,7 +817,7 @@ public class Rules {
       ID_PREFIX, REF_NOT_PK, MISSING_WIDGET, UNKNOWN_WIDGET, DEPRECATED_WIDGET, UNKNOWN_PROPERTY,
       DEPRECATED_PROPERTY, QUERY_IGNORED, URL_NOT_STRING, WRONG_TYPE, INVALID_VALUE, UNKNOWN_TABLE,
       UNKNOWN_COLUMN, FORM_NOT_OBJECT, UNKNOWN_INPUT, MISSING_OPTIONS, OPTIONS_NOT_SELECT,
-      FILE_SETTING, UNKNOWN_FORM_PROPERTY, DEPRECATED_FORM_PROPERTY, EMPTY_EXPRESSION,
-      EXPRESSION_SYNTAX, EXPRESSION_RUN, UNKNOWN_REFERENCE, WRITE_QUERY_IN_WIDGET,
+      FILE_SETTING, INVALID_PATTERN, UNKNOWN_FORM_PROPERTY, DEPRECATED_FORM_PROPERTY,
+      EMPTY_EXPRESSION, EXPRESSION_SYNTAX, EXPRESSION_RUN, UNKNOWN_REFERENCE, WRITE_QUERY_IN_WIDGET,
       MISSING_QUERY_ARGUMENTS, EVAL_DATA, AD_HOC_QUERY_CONCAT, HTML_SINK_RULE, UNUSED, ORPHANED_FILE);
 }

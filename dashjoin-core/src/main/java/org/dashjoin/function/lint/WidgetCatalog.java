@@ -155,8 +155,12 @@ public class WidgetCatalog {
   /** the deprecation messages of the deprecated keys of a form field (widgets.json form) */
   final Map<String, String> formDeprecations;
 
+  /** the keys of a form field that hold a regular expression (widgets.json: format regex) */
+  final Set<String> formRegexKeys;
+
   WidgetCatalog(Map<String, Widget> widgets, JsonNode defs, Set<String> formKeys,
-      Map<String, String> formDeprecations, List<String> inputs) {
+      Map<String, String> formDeprecations, Set<String> formRegexKeys, List<String> inputs) {
+    this.formRegexKeys = formRegexKeys;
     this.widgets = widgets;
     this.defs = defs;
     this.formKeys = formKeys;
@@ -218,6 +222,10 @@ public class WidgetCatalog {
     field.fieldNames().forEachRemaining(formKeys::add);
     formDeprecations = new HashMap<>();
     deprecations(field, formDeprecations);
+    formRegexKeys = new HashSet<>();
+    for (Entry<String, JsonNode> p : field.properties())
+      if ("regex".equals(p.getValue().path("format").asText()))
+        formRegexKeys.add(p.getKey());
 
     List<String> inputs = new ArrayList<>(TYPE_INPUTS);
     for (JsonNode w : field.at("/widget/enum"))
@@ -232,7 +240,7 @@ public class WidgetCatalog {
     Map<String, Widget> all = new HashMap<>(widgets);
     for (String id : ids)
       all.putIfAbsent(id, ANY);
-    return new WidgetCatalog(all, defs, formKeys, formDeprecations, inputs);
+    return new WidgetCatalog(all, defs, formKeys, formDeprecations, formRegexKeys, inputs);
   }
 
   public boolean known(String widget) {
@@ -321,6 +329,11 @@ public class WidgetCatalog {
   /** the inputs of a form field ("widget") */
   public List<String> inputs() {
     return inputs;
+  }
+
+  /** the keys of a form field that hold a regular expression, e.g. pattern */
+  public Set<String> formRegexKeys() {
+    return Collections.unmodifiableSet(formRegexKeys);
   }
 
   public boolean isFormKey(String key) {

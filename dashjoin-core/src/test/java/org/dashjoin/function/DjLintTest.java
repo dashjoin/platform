@@ -791,6 +791,25 @@ public class DjLintTest {
   }
 
   @Test
+  public void invalidPattern() throws Exception {
+    // from widgets.json: the form field keys with format regex
+    Assertions.assertEquals(Set.of("pattern"), WidgetCatalog.get().formRegexKeys());
+
+    Linter lint = new Linter();
+    layout(lint, "{\"widget\": \"button\", \"schema\": {\"type\": \"object\", \"properties\": {"
+        + "\"zip\": {\"type\": \"string\", \"pattern\": \"^[0-9]{5}$\"},"
+        + "\"code\": {\"type\": \"string\", \"pattern\": \"[A-Z\"}}}}");
+    List<Finding> invalid = findings(lint, "invalid-pattern");
+    Assertions.assertEquals(1, invalid.size(), all(lint));
+    Assertions.assertEquals("/layout/schema/properties/code/pattern", invalid.get(0).path());
+    Assertions.assertTrue(
+        invalid.get(0).message().startsWith("invalid regular expression in pattern: "),
+        all(lint));
+    Assertions.assertTrue(invalid.get(0).message().endsWith(" of [A-Z"), all(lint));
+    Assertions.assertEquals(Severity.WARNING, invalid.get(0).severity());
+  }
+
+  @Test
   public void json() throws Exception {
     Linter lint = new Linter();
     Assertions.assertEquals("no warnings", lint.text());
