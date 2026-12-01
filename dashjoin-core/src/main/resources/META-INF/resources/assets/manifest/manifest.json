@@ -1,0 +1,47 @@
+{
+    "name": "Dashjoin",
+    "short_name": "Dashjoin",
+    "start_url": "/",
+    "display": "standalone",
+    "display_override": ["fullscreen", "minimal-ui"],
+    "id": "dashjoin",
+    "background_color": "#fff",
+    "theme_color": "#2196f3",
+    "description": "Rapidly Build Apps Driven by Data and AI",
+    "dashjoin": {
+        "show_install_dialog": false
+    },
+    "icons": [
+        {
+            "src": "djlogo192.webp",
+            "type": "image/webp",
+            "sizes": "192x192",
+            "purpose": "any"
+        },
+        {
+            "src": "djlogo512.png",
+            "type": "image/png",
+            "sizes": "512x512",
+            "purpose": "any"
+        }
+    ],
+	"screenshots": [
+		{
+			"src": "djscreenshot.avif",
+			"sizes": "1200x627",
+			"type": "image/avif"
+		},
+		{
+			"src": "djscreenshot.avif",
+			"sizes": "1200x627",
+			"type": "image/avif",
+            "form_factor": "wide"
+		},
+		{
+			"src": "djscreenshot.avif",
+			"sizes": "1200x627",
+			"type": "image/avif",
+            "form_factor": "narrow"
+		}
+	]
+}

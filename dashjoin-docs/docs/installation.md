@@ -231,7 +231,7 @@ A Dashjoin instance can be configured using the following environment variables:
 * DASHJOIN_WEBDAV_READONLY_ROLES: comma-separated roles granted access only to GET, HEAD, OPTIONS, and PROPFIND (defaults to none). Any matching role in DASHJOIN_WEBDAV_ROLES takes precedence.
 * DASHJOIN_WEBDAV_ROOTS: comma-separated top-level folders accessible through WebDAV, relative to DASHJOIN_HOME (defaults to "upload"). Set to "." to expose the entire home directory. Applies to all WebDAV roles, including admins.
 * DASHJOIN_ONSTART: If a on-start expression is defined (see system configuration), this expression gets passed the string value {"onStart": VALUE}
-* DASHJOIN_WEBROOT: path to the folder containing the web application (prepend DASHJOIN_HOME if set)
+* DASHJOIN_WEBROOT: path to an app instance's folder, whose assets subfolder overrides the app's assets (prepend DASHJOIN_HOME if set)
 
 By default, the service will be bound to 0.0.0.0 (all IP addresses) and serve HTTP on port 8080.
 

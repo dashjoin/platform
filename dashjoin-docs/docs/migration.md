@@ -13,7 +13,7 @@ The [Lint page](user-interface.md#app) reports options that are no longer read.
 
 Earlier versions | 8.0
 ---|---
-URLs like /#/page/Info, /#/table/db/table, /#/resource/db/table/pk | /page/Info, /db/table, /db/table/pk (old links are rewritten)
+URLs like /#/page/Info, /#/table/db/table, /#/resource/db/table/pk | /page/Info, /table/db/table, /resource/db/table/pk (old links and bookmarks are forwarded)
 /#/full/Pagename | the page's frame setting (toolbar, sidebar: false)
 size: 8 | class: md:col-span-8
 fxHide: lt-md | class: hidden md:block
@@ -56,7 +56,15 @@ Colors, fonts, and component styles are defined in the app's assets/theme.css fi
 In earlier versions, custom widgets were added to the UI source code, which was then built and deployed to the app's assets/public_html folder.
 In 8.0, widgets are written in TSX and stored in config/widget. They are compiled in the browser, so no build is required
 (see [Developing a Custom Widget](development-production.md#developing-a-custom-widget)).
-Port your widgets to this format and remove the assets/public_html folder, since a UI in this folder replaces the platform's UI.
+Port your widgets to this format. A UI in the assets/public_html folder is no longer served.
+
+### Web Assets
+
+The platform's default assets (logincfg.json, theme.css, favicon.ico, the PWA manifest) are overridden by a file of the same name
+in the app's assets folder, or in an instance's folder set with DASHJOIN_WEBROOT
+(see [Serving Different Web Assets per App Instance](development-production.md#serving-different-web-assets-per-app-instance)).
+The assets/public_html folder is no longer read by default: if your app keeps files there, move them into the assets folder,
+or set DASHJOIN_WEBROOT to assets/public_html.
 
 The same applies to changes to the login page or the cookie banner: these are now layouts in assets/logincfg.json
 (see [The Login Page](administration.md#the-login-page) and [I18N](i18n.md#customizing-the-cookie-banner-and-login-screen)).

@@ -504,28 +504,27 @@ Let's assume, every instance gets its app name. We can use the start expression 
 $update('config', 'dj-config', 'logo-text', {'string': onStart})
 ```
 
-If your app instances need to have different login configs, favicons, or other web assets such as logos, you
-can use the DASHJOIN_WEBROOT environment variable to serve different content.
-An app might have the following folder structure:
+### Serving Different Web Assets per App Instance
+
+A request for /assets/&lt;file&gt; is answered from the first of these folders that has the file:
+
+1. the instance's folder: DASHJOIN_WEBROOT/assets/&lt;file&gt; (only if DASHJOIN_WEBROOT is set)
+2. the app's folder: DASHJOIN_HOME/assets/&lt;file&gt;
+3. the platform's defaults (logincfg.json, theme.css, favicon.ico, manifest/manifest.json, ...)
+
+So any default is overridden by a file of the same name in the app's assets folder.
+If your app instances need to have different login configs, favicons, or other web assets such as logos,
+give each instance a folder with an assets subfolder that holds only the files that differ:
 
 ```
 assets
   logincfg.json
-  public_html
-    assets
-      logo.png
-```
-
-If you need to have two instances of the app with different logo and login config, you can move logincfg.json into
-the public_html/assets folder, create a copy of that folder for each app instance:
-
-```
-assets
-  public_html
+  theme.css
+  instance1
     assets
       logincfg.json
       logo.png
-  public_html2
+  instance2
     assets
       logincfg.json
       logo.png
@@ -534,12 +533,14 @@ assets
 The second instance can be launched with this environment variable:
 
 ```
-DASHJOIN_WEBROOT=assets/public_html2
+DASHJOIN_WEBROOT=assets/instance2
 ```
 
 If DASHJOIN_HOME is set, please prepend it as follows:
 
 ```
 DASHJOIN_HOME=MYHOME
-DASHJOIN_WEBROOT=MYHOME/assets/public_html2
+DASHJOIN_WEBROOT=MYHOME/assets/instance2
 ```
+
+Files in these folders are public. Browsers check for changes on every page load, so a changed file shows without a restart.
