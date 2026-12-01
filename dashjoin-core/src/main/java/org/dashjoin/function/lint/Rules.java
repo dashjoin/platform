@@ -515,6 +515,24 @@ public class Rules {
             }
       });
 
+  /**
+   * a name in a form's (or object field's) required list that is not one of its properties: the
+   * field can never be filled in, so the form cannot be submitted, or the name has a typo. Not for
+   * edit / create forms, whose fields are the table's columns (the schema only holds hints)
+   */
+  static final LintRule REQUIRED_NOT_A_PROPERTY =
+      LintRule.of("required-not-a-property", WARNING, FORM, (n, lint) -> {
+        if (n.tableSchema || !n.value.isObject() || !n.has("required")
+            || !n.value.get("required").isArray())
+          return;
+        JsonNode properties = n.value.get("properties");
+        for (JsonNode name : n.value.get("required"))
+          if (name.isTextual()
+              && (properties == null || !properties.isObject() || !properties.has(name.asText())))
+            lint.report(n.file, n.path + "/required",
+                "required field is not a property of the form: " + name.asText());
+      });
+
   static final LintRule DEPRECATED_FORM_PROPERTY =
       LintRule.of("deprecated-form-property", WARNING, FORM, (n, lint) -> {
         if (!n.value.isObject())
@@ -809,7 +827,7 @@ public class Rules {
       "missing-widget", "unknown-widget", "deprecated-widget", "unknown-property",
       "deprecated-property", "url-not-string", "wrong-type", "invalid-value", "form-not-object",
       "unknown-input", "options-not-select", "file-setting", "invalid-pattern",
-      "unknown-form-property", "deprecated-form-property");
+      "required-not-a-property", "unknown-form-property", "deprecated-form-property");
 
   /** all rules, in the order they run on a node */
   public static final List<LintRule> ALL = List.of(
@@ -817,7 +835,8 @@ public class Rules {
       ID_PREFIX, REF_NOT_PK, MISSING_WIDGET, UNKNOWN_WIDGET, DEPRECATED_WIDGET, UNKNOWN_PROPERTY,
       DEPRECATED_PROPERTY, QUERY_IGNORED, URL_NOT_STRING, WRONG_TYPE, INVALID_VALUE, UNKNOWN_TABLE,
       UNKNOWN_COLUMN, FORM_NOT_OBJECT, UNKNOWN_INPUT, MISSING_OPTIONS, OPTIONS_NOT_SELECT,
-      FILE_SETTING, INVALID_PATTERN, UNKNOWN_FORM_PROPERTY, DEPRECATED_FORM_PROPERTY,
+      FILE_SETTING, INVALID_PATTERN, REQUIRED_NOT_A_PROPERTY, UNKNOWN_FORM_PROPERTY,
+      DEPRECATED_FORM_PROPERTY,
       EMPTY_EXPRESSION, EXPRESSION_SYNTAX, EXPRESSION_RUN, UNKNOWN_REFERENCE, WRITE_QUERY_IN_WIDGET,
       MISSING_QUERY_ARGUMENTS, EVAL_DATA, AD_HOC_QUERY_CONCAT, HTML_SINK_RULE, UNUSED, ORPHANED_FILE);
 }

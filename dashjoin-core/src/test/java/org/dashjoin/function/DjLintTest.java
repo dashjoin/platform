@@ -810,6 +810,32 @@ public class DjLintTest {
   }
 
   @Test
+  public void requiredNotAProperty() throws Exception {
+    Linter lint = new Linter();
+    layout(lint, "{\"widget\": \"button\", \"schema\": {\"type\": \"object\", "
+        + "\"required\": [\"name\"], \"properties\": {\"name\": {\"type\": \"string\"}, "
+        + "\"address\": {\"type\": \"object\", \"required\": [\"city\"], "
+        + "\"properties\": {\"city\": {\"type\": \"string\"}}}}}}");
+    // edit / create: the fields are the table's columns
+    layout(lint, "{\"widget\": \"edit\", \"schema\": {\"required\": [\"LAST_NAME\"], "
+        + "\"properties\": {\"FIRST_NAME\": {\"title\": \"First\"}}}}");
+    Assertions.assertEquals(0, findings(lint, "required-not-a-property").size(), all(lint));
+
+    layout(lint, "{\"widget\": \"button\", \"schema\": {\"type\": \"object\", "
+        + "\"required\": [\"nam\"], \"properties\": {\"name\": {\"type\": \"string\"}, "
+        + "\"address\": {\"type\": \"object\", \"required\": [\"zip\"], "
+        + "\"properties\": {\"city\": {\"type\": \"string\"}}}}}}");
+    layout(lint, "{\"widget\": \"variable\", \"schema\": {\"required\": [\"x\"]}}");
+    List<Finding> required = findings(lint, "required-not-a-property");
+    Assertions.assertEquals(3, required.size(), all(lint));
+    Assertions.assertEquals("/layout/schema/required", required.get(0).path());
+    Assertions.assertEquals("required field is not a property of the form: nam",
+        required.get(0).message());
+    Assertions.assertEquals("/layout/schema/properties/address/required", required.get(1).path());
+    Assertions.assertEquals(Severity.WARNING, required.get(0).severity());
+  }
+
+  @Test
   public void json() throws Exception {
     Linter lint = new Linter();
     Assertions.assertEquals("no warnings", lint.text());
