@@ -25,6 +25,7 @@ login | $login(username, password) | Signs in (used on the login page, see [Admi
 loginWith | $loginWith(provider) | Signs in with an OpenID provider configured in logincfg.json, or with Firebase providers like google or github
 navigate | $navigate(url) | points the browser to the URL (e.g. /page/Info)
 navigate | $navigate({database, table, pk}) | opens the record page
+navigate | $navigate({id, options}) | scrolls the page to the [DOM element with the id](https://developer.mozilla.org/en-US/docs/Web/API/Element/scrollIntoView), options are passed to scrollIntoView
 notify | $notify(message) | Shows the message at the bottom of the screen
 progress | $progress(message) or $progress({message, detail?, value?, max?}) | Shows a progress message during long running operations. If value is set, a progress bar shows how far value is of max (default 100). detail is shown as a second line (e.g. the current item). If progress is called without parameter, or the expression ends, the progress display disappears
 prompt | $prompt(message) | Prompts the user for an input. Returns the input or undefined if the prompt is cancelled
