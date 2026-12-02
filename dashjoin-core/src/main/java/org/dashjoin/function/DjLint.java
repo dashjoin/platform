@@ -38,7 +38,7 @@ public class DjLint extends AbstractFunction<Map<String, Object>, Object> {
    * client functions only the new UI has (dashjoin-newui src/sdk/expression.ts clientActions)
    */
   public static List<String> NEWUI_CLIENT_FUNCTIONS = Arrays.asList("rest", "login", "loginWith",
-      "register", "resetPassword", "acceptLegal");
+      "register", "resetPassword", "acceptLegal", "download");
 
   /**
    * the client functions of both UIs

@@ -64,6 +64,18 @@ select @res;
 * **Does the platform cache results?** Layouts, table metadata, and records are cached by the browser UI and read again when the data is changed via the UI or when $refresh() is called.
 Query and expression results of a widget are fetched every time the widget is shown, unless the widget sets "cached": true. In this case, the results are reused for five minutes.
 
+* **How can I download data from the platform?** Use the $download(content, filename, mimeType?) function in a client side expression, e.g. in the onClick of a button. Text is saved as is, objects and arrays as JSON:
+
+```
+$download('Hello, world!', 'hello world.txt')
+```
+
+* **How can I download binary data such as PDFs or images?** This works like the regular download. You usually have a JSONata expression that loads the data in the backend. You can use $openText(url, "BASE_64") or $generateExcel(...) to get a base64 encoded representation. If you pass a binary mime type, $download decodes the base64 content. This example downloads a small Excel file:
+
+```
+$download($generateExcel([{'x': 1}]), 'download.xlsx', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
+```
+
 * **On the table page, my primary key column is not on the very left and I need to scroll right to get to the instance page link. How can I change this?** The default layout uses the native column order defined in the database. This order is used for the overview table as well as for the forms on the instance pages. Enter the layout editor and change the order of the columns of the table widget. You can also remove columns there. On the record page, you can change the order of the fields of the edit form the same way.
 
 * **How can I format dates or currency in tables?** On table pages, dates and numbers are shown in the user's locale. In addition, the schema option of the table and display widgets allows setting a format per column, e.g. `"schema": {"properties": {"salary": {"format": "currency:EUR"}, "born": {"format": "date"}}}` (see the [display widget](widget-reference.md#display)).
@@ -202,6 +214,17 @@ Using the following create table statement and insert JSONata statement, the rec
 create table test (id int primary key, arr jsonb)
 $create("pg", "test", {"id":1, "arr": ['BLAUS', 'ALFKI']})
 ```
+
+* **On a page, can I programmatically scroll to a certain widget?** Yes. All widgets that specify a title get the DOM id "dj-" + widget.title. Note that you can also use spaces as the title in case you do not want to display a widget title. The following client side expression scrolls the widget into view:
+
+```
+$navigate({
+  "id": "dj-mytitle",
+  "options": {"behavior": "smooth"}
+})
+```
+
+The options are passed to [scrollIntoView](https://developer.mozilla.org/en-US/docs/Web/API/Element/scrollIntoView) and can be left out. The expression can also be used in the page's onRender expression to scroll to the widget when the page opens: $navigate waits until the widget is shown.
 
 * **How can I process a DB CLOB in JSONata?** DB BLOBs and CLOBs are converted to byte arrays which cannot be processed with JSONata. You can use the openText function and pass the CLOB as the first parameter, along with the respective encoding: $all('northwind', 'EMPLOYEES').$openText(PHOTO, 'ISO_8859_1')
 

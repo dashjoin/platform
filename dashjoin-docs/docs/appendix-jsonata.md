@@ -54,6 +54,24 @@ Sample output:
   "content" : "Hi!"
 }
 ```
+### download
+saves text as a file. The mime type is optional (default text/plain)
+```
+$download('a,b\n1,2', 'data.csv', 'text/csv')
+```
+Sample output: 
+```json
+null
+```
+### download
+saves binary data: with a binary mime type, the content is base64, as $generateExcel() or $openText(url, 'BASE_64') return it. A data URL works as well
+```
+$download($generateExcel([{'x': 1}]), 'download.xlsx', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
+```
+Sample output: 
+```json
+null
+```
 ### getVariable
 Reads a browser session variable
 ```
@@ -112,6 +130,15 @@ null
 opens the page of a record
 ```
 $navigate({'database': 'northwind', 'table': 'EMPLOYEES', 'pk': [2]})
+```
+Sample output: 
+```json
+null
+```
+### navigate
+scrolls the page to the widget with the title 'Top' (widgets with a title have the DOM id dj-<title>)
+```
+$navigate({'id': 'dj-Top', 'options': {'behavior': 'smooth'}})
 ```
 Sample output: 
 ```json

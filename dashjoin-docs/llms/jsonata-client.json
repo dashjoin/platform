@@ -43,6 +43,16 @@
             }
         }
     ],
+    "download": [
+        {
+            "description": "saves text as a file. The mime type is optional (default text/plain)",
+            "code": "$download('a,b\\n1,2', 'data.csv', 'text/csv')"
+        },
+        {
+            "description": "saves binary data: with a binary mime type, the content is base64, as $generateExcel() or $openText(url, 'BASE_64') return it. A data URL works as well",
+            "code": "$download($generateExcel([{'x': 1}]), 'download.xlsx', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')"
+        }
+    ],
     "notify": [
         {
             "description": "Shows a message in the snackbar at the bottom of the screen",
@@ -73,6 +83,10 @@
         {
             "description": "opens the page of a record",
             "code": "$navigate({'database': 'northwind', 'table': 'EMPLOYEES', 'pk': [2]})"
+        },
+        {
+            "description": "scrolls the page to the widget with the title 'Top' (widgets with a title have the DOM id dj-<title>)",
+            "code": "$navigate({'id': 'dj-Top', 'options': {'behavior': 'smooth'}})"
         }
     ],
     "clearCache": [
