@@ -778,7 +778,7 @@ Displays a simple text
 
 Displays a tree. The tree has one of the following sources:
 
-* query with an argument: a recursive query. The roots are the result of the query with the given arguments (default: the key of the current record). Opening a node runs the query again with the node's value (the first column). The query typically has the form: select id from recursiveTable where fk=parameter
+* query with arguments: a recursive query. The roots are the result of the query with the given arguments, e.g. {'node': 2}. Opening a node runs the query again with the node's value (the first column) for that argument. The query typically has the form: select id from recursiveTable where fk=${node}. Without arguments, a query that has an argument starts at the key of the current record. This needs read access to the query catalog (admins), so for other users set the arguments, e.g. {'node': pk[0]}
 * query without arguments: the rows of the query are the tree
 * expression using the context field node: a recursive expression. The roots are the result of the expression with node = null, opening a node runs it again with node set to that node
 * expression: the result is the whole tree, with children inside
@@ -787,7 +787,7 @@ Options:
 
 * database: database to run the query on (default: config)
 * query: catalog query
-* arguments: the arguments of the query for the roots
+* arguments: the arguments of the query for the roots. They make a query tree recursive
 * expression: allows configuring the widget via JSONata
 
 Nodes of the form {text, href, icon, roles, children} are shown as links with an icon (roles restricts who sees them).
