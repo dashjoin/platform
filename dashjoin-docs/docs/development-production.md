@@ -166,16 +166,43 @@ A widget is a record in config/widget. In the app folder, this is two files. Fir
 Second, the source in model/widget/my-widget.tsx (the source-pointer loads the source from this file).
 If you create the widget via the REST API, send the source inline in the field "source" instead.
 
-The source has no imports. Its default export is a function that receives React, the Dashjoin SDK, and the UI components.
-It returns the widget component, which gets the widget's JSON configuration as the parameter "widget":
+The source is an ES module. Its default export is the widget component, which gets the widget's JSON configuration as the parameter "widget":
+
+```tsx
+import { useExpression } from '@dashjoin/sdk';
+import { Card, CardContent, ErrorBox, Loading, Value } from '@dashjoin/ui';
+
+export default function MyWidget({ widget }) {
+  const { data, isLoading, error } = useExpression(widget.expression);
+  if (isLoading) return <Loading />;
+  if (error) return <ErrorBox error={error} />;
+  return <Card className="py-4"><CardContent className="px-4"><Value data={data} /></CardContent></Card>;
+}
+```
+
+A widget can import only the following modules, not arbitrary npm packages or URLs:
+
+Module | Contents
+---|---
+@dashjoin/sdk | the SDK functions listed below
+@dashjoin/ui | the UI components listed below
+react, react-dom | the React instance of the application (hooks, createPortal). JSX needs no React import
+leaflet | [Leaflet](https://leafletjs.com/) 1.9 maps, including its CSS
+chart.js, chart.js/auto | [Chart.js](https://www.chartjs.org/) 4 (chart.js/auto registers all chart types)
+marked | the [marked](https://marked.js.org/) Markdown parser (for data, use renderMarkdown from the SDK)
+
+A library is loaded when a widget uses it for the first time, so it does not slow down pages without such a widget.
+Importing any other module fails with an error that lists the available ones.
+To use another library, see [Adding a 3rd Party Library](#adding-a-3rd-party-library).
+
+Widgets written before imports were supported export a function that receives React, the SDK, and the UI components and returns the component.
+This style keeps working. A source counts as an ES module if it contains an import statement.
 
 ```tsx
 export default ({ React, sdk, ui }) =>
   function MyWidget({ widget }) {
-    const { data, isLoading, error } = sdk.useExpression(widget.expression);
-    if (isLoading) return <ui.Loading />;
-    if (error) return <ui.ErrorBox error={error} />;
-    return <ui.Card className="py-4"><ui.CardContent className="px-4"><ui.Value data={data} /></ui.CardContent></ui.Card>;
+    const { data } = sdk.useExpression(widget.expression);
+    return <ui.Value data={data} />;
   };
 ```
 
@@ -194,7 +221,7 @@ Note that widgets run with the user's session. Only admins and developers should
 
 ### The SDK
 
-The SDK offers the following functions:
+The SDK (import from '@dashjoin/sdk') offers the following functions:
 
 Function | Description
 ---|---
@@ -212,14 +239,14 @@ api | REST client (read, all, create, update, remove, query, expression, search)
 href(db, table, id?) | link to a table or record
 escapeHtml(text), sanitize(html), renderMarkdown(md) | turn data into HTML safely
 
-The UI components are Button, Card, CardHeader, CardTitle, CardContent, Badge, Input, Textarea, Select, Label,
+The UI components (import from '@dashjoin/ui') are Button, Card, CardHeader, CardTitle, CardContent, Badge, Input, Textarea, Select, Label,
 the Table components, Skeleton, Alert, Icon (a Material icon name), Value (renders any data like the display widget),
 DataTable, AppLink, Loading, ErrorBox, and Widget.
 
-ui.Widget renders any other widget from its JSON, exactly as if it were in the layout:
+Widget renders any other widget from its JSON, exactly as if it were in the layout:
 
 ```tsx
-<ui.Widget widget={{ widget: 'button', text: 'Run', onClick: "$notify('done')" }} />
+<Widget widget={{ widget: 'button', text: 'Run', onClick: "$notify('done')" }} />
 ```
 
 If the layout nests widgets inside yours, they are passed as children. Render `{children}` where they belong.
@@ -228,8 +255,8 @@ Consider the following rules when writing a widget:
 
 * Use colors only via the theme's tokens, e.g. the classes bg-primary, text-muted-foreground, or `var(--primary)` in inline styles. This way, the widget follows the app's theme and dark mode
 * Only a guaranteed set of Tailwind classes is available to widgets (grid / flex layout, gap / padding / margin 0-8, text sizes, font weights, token colors, borders, radius). Use inline styles for anything else
-* Never put data into HTML yourself (innerHTML or dangerouslySetInnerHTML with values from records, queries, expressions, or the user), since a value like `<img src=x onerror=...>` would run as code in every viewer's browser. Show values as text (`<span>{value}</span>`) or with ui.Value. If you need markup, use sdk.renderMarkdown or sdk.sanitize after sdk.escapeHtml for every inserted value
-* Use ui.AppLink or sdk.useDjNavigate() for links
+* Never put data into HTML yourself (innerHTML or dangerouslySetInnerHTML with values from records, queries, expressions, or the user), since a value like `<img src=x onerror=...>` would run as code in every viewer's browser. Show values as text (`<span>{value}</span>`) or with Value. If you need markup, use renderMarkdown or sanitize after escapeHtml for every inserted value
+* Use AppLink or useDjNavigate() for links
 
 ### Adding a 3rd Party Library
 
@@ -237,21 +264,24 @@ Let's assume we have a database containing chemical molecules. One of the column
 We're going to write a widget that draws a 2D representation of the molecule based on this information.
 For this example, we'll use [smilesDrawer](https://github.com/reymond-group/smilesDrawer).
 
-Widgets have no imports. Instead, put the library's browser build into the app folder, with the version in the file name,
-e.g. assets/lib/smiles-drawer-2.1.7.min.js (keep its license file next to it). Then load it in the widget with sdk.useLibrary:
+smilesDrawer is not among the modules a widget can import. Instead, put the library's browser build into the app folder, with the version in the file name,
+e.g. assets/lib/smiles-drawer-2.1.7.min.js (keep its license file next to it). Then load it in the widget with useLibrary:
 
 ```tsx
-export default ({ React, sdk, ui }) =>
-  function Smiles({ widget }) {
-    // a classic script: returns window.SmilesDrawer (an ES module, .mjs, would be returned as its namespace)
-    const SmilesDrawer = sdk.useLibrary('/assets/lib/smiles-drawer-2.1.7.min.js', 'SmilesDrawer');
-    const svg = React.useRef(null);
-    React.useEffect(() => {
-      if (SmilesDrawer && svg.current) new SmilesDrawer.SmiDrawer().draw(widget.text || 'C', svg.current, 'light');
-    }, [SmilesDrawer, widget.text]);
-    if (!SmilesDrawer) return <ui.Loading />;
-    return <svg ref={svg} style={{ width: 300, height: 300 }} />;
-  };
+import { useEffect, useRef } from 'react';
+import { useLibrary } from '@dashjoin/sdk';
+import { Loading } from '@dashjoin/ui';
+
+export default function Smiles({ widget }) {
+  // a classic script: returns window.SmilesDrawer (an ES module, .mjs, would be returned as its namespace)
+  const SmilesDrawer = useLibrary('/assets/lib/smiles-drawer-2.1.7.min.js', 'SmilesDrawer');
+  const svg = useRef(null);
+  useEffect(() => {
+    if (SmilesDrawer && svg.current) new SmilesDrawer.SmiDrawer().draw(widget.text || 'C', svg.current, 'light');
+  }, [SmilesDrawer, widget.text]);
+  if (!SmilesDrawer) return <Loading />;
+  return <svg ref={svg} style={{ width: 300, height: 300 }} />;
+}
 ```
 
 The widget gets its configuration in the parameter "widget". Here, widget.text contains the SMILES string.
@@ -266,13 +296,15 @@ Now we can create a test page and add the widget with the following parameters i
 }
 ```
 
-You could compute the SMILES string via JSONata instead, using sdk.useExpression. This allows reading SMILES data from a DB or a RESTful web service.
+You could compute the SMILES string via JSONata instead, using useExpression. This allows reading SMILES data from a DB or a RESTful web service.
 
 Each library URL is loaded once and shared by all widgets. Prefer ES module builds (.mjs) and libraries that draw into a DOM node, canvas, or SVG.
 Do not load libraries from CDNs in production: files in assets are versioned in git, served from the same origin, and work offline.
 
-The demo application contains a widget that draws a barcode this way:
-[dashjoin-demo: product-label.tsx](https://github.com/dashjoin/dashjoin-demo/blob/main/model/widget/product-label.tsx).
+The demo application has examples of both ways on its "React widgets" reference page:
+[dashjoin-demo: price-sales.tsx](https://github.com/dashjoin/dashjoin-demo/blob/main/model/widget/price-sales.tsx) imports Chart.js to draw a bubble chart,
+and [dashjoin-demo: delivery-signature.tsx](https://github.com/dashjoin/dashjoin-demo/blob/main/model/widget/delivery-signature.tsx) loads [signature_pad](https://github.com/szimek/signature_pad) from assets/lib.
+[dashjoin-demo: product-label.tsx](https://github.com/dashjoin/dashjoin-demo/blob/main/model/widget/product-label.tsx) draws a barcode with a library from assets/lib in the older style.
 
 ### Customizing the Platform UI
 
