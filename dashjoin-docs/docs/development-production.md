@@ -133,9 +133,10 @@ the app will display installation instructions depending on your device and brow
 
 ## Adding Custom JavaScript
 
-Dashjoin provides an extension point in index.html that allows you to add JavaScript to your app.
+Dashjoin provides an extension point that allows you to add JavaScript to your app.
 This might be required if you would like to add features like Google Analytics to your app.
-Your app can modify the following file in "assets/extensions/main.js".
+The UI loads the file "assets/extensions/main.js" of your app as a JavaScript module when it starts (also on the login page).
+The platform provides an empty default, so your app only needs this file if it adds something:
 
 ```
 // Module for web site extensions
