@@ -16,6 +16,7 @@ import java.io.Reader;
 import java.net.URL;
 import java.net.URLDecoder;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
 import java.sql.Connection;
 import java.sql.Driver;
 import java.sql.DriverManager;
@@ -63,8 +64,8 @@ import org.eclipse.microprofile.openapi.annotations.Operation;
 import org.eclipse.microprofile.openapi.annotations.media.Schema;
 import org.eclipse.microprofile.openapi.annotations.parameters.Parameter;
 import org.eclipse.microprofile.openapi.annotations.responses.APIResponse;
-import org.jboss.resteasy.plugins.providers.multipart.InputPart;
-import org.jboss.resteasy.plugins.providers.multipart.MultipartFormDataInput;
+import org.jboss.resteasy.reactive.RestForm;
+import org.jboss.resteasy.reactive.multipart.FileUpload;
 import org.sqlite.JDBC;
 import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.core.JsonProcessingException;
@@ -88,7 +89,6 @@ import jakarta.ws.rs.Produces;
 import jakarta.ws.rs.QueryParam;
 import jakarta.ws.rs.core.Context;
 import jakarta.ws.rs.core.MediaType;
-import jakarta.ws.rs.core.MultivaluedMap;
 import jakarta.ws.rs.core.SecurityContext;
 
 /**
@@ -239,14 +239,10 @@ public class Manage {
   public void create(@Context SecurityContext sc,
       @Parameter(description = "database name to run the operation on",
           example = "northwind") @QueryParam("database") String database,
-      MultipartFormDataInput input) throws Exception {
+      @RestForm("__dj_schema") String __dj_schema,
+      @RestForm("file") List<FileUpload> inputParts) throws Exception {
 
-    Map<String, List<InputPart>> uploadForm = input.getFormDataMap();
-    InputPart inputPart = uploadForm.get("__dj_schema").get(0);
-    List<InputPart> inputParts = uploadForm.get("file");
-
-    InputStream inputStream = inputPart.getBody(InputStream.class, null);
-    Map<String, Object> schema = objectMapper.readValue(inputStream, JSONDatabase.tr);
+    Map<String, Object> schema = objectMapper.readValue(__dj_schema, JSONDatabase.tr);
 
     AbstractDatabase db =
         services.getConfig().getDatabase(services.getDashjoinID() + "/" + database);
@@ -305,10 +301,7 @@ public class Manage {
   public void append(@Context SecurityContext sc,
       @Parameter(description = "database name to run the operation on",
           example = "northwind") @QueryParam("database") String database,
-      MultipartFormDataInput input) throws Exception {
-
-    Map<String, List<InputPart>> uploadForm = input.getFormDataMap();
-    List<InputPart> inputParts = uploadForm.get("file");
+      @RestForm("file") List<FileUpload> inputParts) throws Exception {
 
     AbstractDatabase db =
         services.getConfig().getDatabase(services.getDashjoinID() + "/" + database);
@@ -318,11 +311,11 @@ public class Manage {
     insert(db, inputParts, false);
   }
 
-  void insert(AbstractDatabase db, List<InputPart> inputParts, boolean clearTable)
+  void insert(AbstractDatabase db, List<FileUpload> inputParts, boolean clearTable)
       throws Exception {
     // for each table
-    for (InputPart inputPart : inputParts) {
-      MultivaluedMap<String, String> header = inputPart.getHeaders();
+    for (FileUpload inputPart : inputParts) {
+      FileUpload header = inputPart;
 
       if (getFileName(header).contains("/")) {
         // special case: model folder upload
@@ -355,7 +348,7 @@ public class Manage {
 
       if (getFileExt(header).toLowerCase().equals("csv")) {
         // parse CSV
-        InputStream inputStream = inputPart.getBody(InputStream.class, null);
+        InputStream inputStream = body(inputPart);
         Reader in = new InputStreamReader(inputStream, StandardCharsets.UTF_8);
         Iterator<CSVRecord> records = CSVFormat.RFC4180.parse(in).iterator();
         CSVRecord headers = records.next();
@@ -380,7 +373,7 @@ public class Manage {
         }
         batch.complete();
       } else if (getFileExt(header).toLowerCase().equals("xlsx")) {
-        Workbook wb = WorkbookFactory.create(inputPart.getBody(InputStream.class, null));
+        Workbook wb = WorkbookFactory.create(body(inputPart));
         FormulaEvaluator evaluator = wb.getCreationHelper().createFormulaEvaluator();
         for (Sheet sheet : wb) {
           Table m = db.tables.get(getSheetName(sheet));
@@ -406,7 +399,7 @@ public class Manage {
         }
       } else if (getFileExt(header).toLowerCase().equals("sqlite")) {
         File tmp = File.createTempFile(getFileName(header), "." + getFileExt(header));
-        IOUtils.copy(inputPart.getBody(InputStream.class, null), new FileOutputStream(tmp));
+        IOUtils.copy(body(inputPart), new FileOutputStream(tmp));
         try (Connection con = DriverManager.getConnection("jdbc:sqlite:" + tmp.getAbsolutePath())) {
           try (ResultSet rs =
               con.getMetaData().getTables(null, null, null, new String[] {"TABLE"})) {
@@ -436,7 +429,7 @@ public class Manage {
         }
         tmp.delete();
       } else if (getFileExt(header).toLowerCase().equals("json")) {
-        InputStream inputStream = inputPart.getBody(InputStream.class, null);
+        InputStream inputStream = body(inputPart);
         List<Map<String, Object>> parsed =
             objectMapper.readValue(inputStream, JSONDatabase.trTable);
         Table m = db.tables.get(getFileName(header));
@@ -464,10 +457,7 @@ public class Manage {
   public void replace(@Context SecurityContext sc,
       @Parameter(description = "database name to run the operation on",
           example = "northwind") @QueryParam("database") String database,
-      MultipartFormDataInput input) throws Exception {
-
-    Map<String, List<InputPart>> uploadForm = input.getFormDataMap();
-    List<InputPart> inputParts = uploadForm.get("file");
+      @RestForm("file") List<FileUpload> inputParts) throws Exception {
 
     AbstractDatabase db =
         services.getConfig().getDatabase(services.getDashjoinID() + "/" + database);
@@ -485,20 +475,17 @@ public class Manage {
   public DetectResult detect(@Context SecurityContext sc,
       @Parameter(description = "database name to run the operation on",
           example = "northwind") @QueryParam("database") String database,
-      MultipartFormDataInput input) throws Exception {
+      @RestForm("file") List<FileUpload> inputParts) throws Exception {
 
     DetectResult res = new DetectResult();
-
-    Map<String, List<InputPart>> uploadForm = input.getFormDataMap();
-    List<InputPart> inputParts = uploadForm.get("file");
 
     AbstractDatabase db =
         services.getConfig().getDatabase(services.getDashjoinID() + "/" + database);
 
     ACLContainerRequestFilter.check(sc, db);
 
-    for (InputPart inputPart : inputParts) {
-      MultivaluedMap<String, String> header = inputPart.getHeaders();
+    for (FileUpload inputPart : inputParts) {
+      FileUpload header = inputPart;
 
       if (getFileNameInternal(header).contains("/")) {
         // special case: model folder upload
@@ -514,7 +501,7 @@ public class Manage {
         createMode(res, database, getFileName(header), m);
 
         // convert the uploaded file to input stream
-        InputStream inputStream = inputPart.getBody(InputStream.class, null);
+        InputStream inputStream = body(inputPart);
 
         Reader in = new InputStreamReader(inputStream, StandardCharsets.UTF_8);
         List<CSVRecord> records = CSVFormat.RFC4180.parse(in).getRecords();
@@ -528,7 +515,7 @@ public class Manage {
         handleStringTable(res, database, getFileName(header), m, new CSVRecordWrapper(first),
             _second);
       } else if (getFileExt(header).toLowerCase().equals("xlsx")) {
-        Workbook wb = WorkbookFactory.create(inputPart.getBody(InputStream.class, null));
+        Workbook wb = WorkbookFactory.create(body(inputPart));
         FormulaEvaluator evaluator = wb.getCreationHelper().createFormulaEvaluator();
         for (Sheet sheet : wb) {
           Table m = db.tables.get(getSheetName(sheet));
@@ -545,7 +532,7 @@ public class Manage {
         }
       } else if (getFileExt(header).toLowerCase().equals("sqlite")) {
         File tmp = File.createTempFile(getFileName(header), "." + getFileExt(header));
-        IOUtils.copy(inputPart.getBody(InputStream.class, null), new FileOutputStream(tmp));
+        IOUtils.copy(body(inputPart), new FileOutputStream(tmp));
         try (Connection con = DriverManager.getConnection("jdbc:sqlite:" + tmp.getAbsolutePath())) {
           try (ResultSet rs =
               con.getMetaData().getTables(null, null, null, new String[] {"TABLE"})) {
@@ -580,7 +567,7 @@ public class Manage {
           }
         }
       } else if (getFileExt(header).toLowerCase().equals("json")) {
-        InputStream inputStream = inputPart.getBody(InputStream.class, null);
+        InputStream inputStream = body(inputPart);
         try {
           List<Map<String, Object>> parsed =
               objectMapper.readValue(inputStream, JSONDatabase.trTable);
@@ -603,12 +590,12 @@ public class Manage {
   /**
    * if the upload is done using the model folder, parses this into a map of tables
    */
-  Map<String, List<Map<String, Object>>> handleModel(List<InputPart> inputParts) throws Exception {
+  Map<String, List<Map<String, Object>>> handleModel(List<FileUpload> inputParts) throws Exception {
     // table, id, key to value
     Map<String, Map<String, Map<String, String>>> pointers = new LinkedHashMap<>();
     Map<String, List<Map<String, Object>>> tables = new LinkedHashMap<>();
-    for (InputPart inputPartM : inputParts) {
-      MultivaluedMap<String, String> headerM = inputPartM.getHeaders();
+    for (FileUpload inputPartM : inputParts) {
+      FileUpload headerM = inputPartM;
       if ("model/.secrets.id".equals(getFileNameInternal(headerM)))
         continue;
       if (getFileNameInternal(headerM).endsWith(".json"))
@@ -619,7 +606,7 @@ public class Manage {
       String[] parts = name.split("\\.");
       String key = parts[0];
       String number = parts[1];
-      InputStream inputStream = inputPartM.getBody(InputStream.class, null);
+      InputStream inputStream = body(inputPartM);
       String value = IOUtils.toString(inputStream, StandardCharsets.UTF_8);
       if (pointers.get(tableName) == null)
         pointers.put(tableName, new LinkedHashMap<>());
@@ -627,13 +614,13 @@ public class Manage {
         pointers.get(tableName).put(key, new LinkedHashMap<>());
       pointers.get(tableName).get(key).put(number, value);
     }
-    for (InputPart inputPartM : inputParts) {
-      MultivaluedMap<String, String> headerM = inputPartM.getHeaders();
+    for (FileUpload inputPartM : inputParts) {
+      FileUpload headerM = inputPartM;
       if ("model/.secrets.id".equals(getFileNameInternal(headerM)))
         continue;
       if (!getFileNameInternal(headerM).endsWith(".json"))
         continue;
-      InputStream inputStream = inputPartM.getBody(InputStream.class, null);
+      InputStream inputStream = body(inputPartM);
       Map<String, Object> parsed = objectMapper.readValue(inputStream, JSONDatabase.tr);
       String[] parts = getFileName(headerM).split("/");
       String tableName = parts[parts.length - 2];
@@ -853,11 +840,11 @@ public class Manage {
     return res; // .replace(' ', '_');
   }
 
-  String getFileExt(MultivaluedMap<String, String> header) {
+  String getFileExt(FileUpload header) {
     return FilenameUtils.getExtension(getFileNameInternal(header));
   }
 
-  String getFileName(MultivaluedMap<String, String> header) {
+  String getFileName(FileUpload header) {
     String res = FilenameUtils.removeExtension(getFileNameInternal(header));
     if (!res.contains("/"))
       if (res.contains("%3A") || res.contains("%2F"))
@@ -871,15 +858,15 @@ public class Manage {
     return cleanTableName(sheet.getSheetName());
   }
 
-  String getFileNameInternal(MultivaluedMap<String, String> header) {
-    String[] contentDisposition = header.getFirst("Content-Disposition").split(";");
-    for (String filename : contentDisposition) {
-      if ((filename.trim().startsWith("filename"))) {
-        String[] name = filename.split("=");
-        return URLDecoder.decode(name[1].trim().replaceAll("\"", ""), StandardCharsets.UTF_8);
-      }
-    }
-    throw new RuntimeException("No filename / tablename provided");
+  String getFileNameInternal(FileUpload header) {
+    String filename = header.fileName();
+    if (filename == null || filename.isEmpty())
+      throw new RuntimeException("No filename / tablename provided");
+    return URLDecoder.decode(filename, StandardCharsets.UTF_8);
+  }
+
+  static InputStream body(FileUpload part) throws IOException {
+    return Files.newInputStream(part.uploadedFile());
   }
 
   /**
