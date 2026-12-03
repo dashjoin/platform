@@ -1233,6 +1233,9 @@
             "database": "config",
             "query": "dj-page-urls",
             "title": "Available Pages",
+            "actions": {
+              "Delete": "$confirm('Delete ' & $count(selected) & ' page(s)?') ? (selected.$delete('config', 'page', $decodeUrlComponent($substringAfter(url, '/page/'))); 'Deleted')"
+            },
             "schema": {
               "properties": {
                 "url": {
