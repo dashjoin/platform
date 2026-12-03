@@ -46,10 +46,6 @@ public class AppAPI {
    * generic request without body
    */
   @GET
-  @POST
-  @PUT
-  @PATCH
-  @DELETE
   @Path("/{s:.*}")
   @Operation(hidden = true)
   public Object get(@Context SecurityContext sc, @Context Request request, @Context UriInfo info,
@@ -61,15 +57,73 @@ public class AppAPI {
    * generic request with body
    */
   @POST
-  @PUT
-  @PATCH
-  @DELETE
   @Path("/{s:.*}")
   @Consumes({MediaType.APPLICATION_JSON})
   @Operation(hidden = true)
   public Object post(@Context SecurityContext sc, @Context Request request, @Context UriInfo info,
       @Context HttpHeaders headers, @PathParam("s") String s, Object body) throws Exception {
     return handle(request.getMethod().toLowerCase(), sc, info, headers, s, body);
+  }
+
+  // Quarkus REST allows only one HTTP method annotation per method: delegate the other verbs
+
+  @POST
+  @Path("/{s:.*}")
+  @Operation(hidden = true)
+  public Object postNoBody(@Context SecurityContext sc, @Context Request request, @Context UriInfo info,
+      @Context HttpHeaders headers, @PathParam("s") String s) throws Exception {
+    return get(sc, request, info, headers, s);
+  }
+
+  @PUT
+  @Path("/{s:.*}")
+  @Operation(hidden = true)
+  public Object putNoBody(@Context SecurityContext sc, @Context Request request, @Context UriInfo info,
+      @Context HttpHeaders headers, @PathParam("s") String s) throws Exception {
+    return get(sc, request, info, headers, s);
+  }
+
+  @PATCH
+  @Path("/{s:.*}")
+  @Operation(hidden = true)
+  public Object patchNoBody(@Context SecurityContext sc, @Context Request request, @Context UriInfo info,
+      @Context HttpHeaders headers, @PathParam("s") String s) throws Exception {
+    return get(sc, request, info, headers, s);
+  }
+
+  @DELETE
+  @Path("/{s:.*}")
+  @Operation(hidden = true)
+  public Object deleteNoBody(@Context SecurityContext sc, @Context Request request, @Context UriInfo info,
+      @Context HttpHeaders headers, @PathParam("s") String s) throws Exception {
+    return get(sc, request, info, headers, s);
+  }
+
+  @PUT
+  @Path("/{s:.*}")
+  @Consumes({MediaType.APPLICATION_JSON})
+  @Operation(hidden = true)
+  public Object put(@Context SecurityContext sc, @Context Request request, @Context UriInfo info,
+      @Context HttpHeaders headers, @PathParam("s") String s, Object body) throws Exception {
+    return post(sc, request, info, headers, s, body);
+  }
+
+  @PATCH
+  @Path("/{s:.*}")
+  @Consumes({MediaType.APPLICATION_JSON})
+  @Operation(hidden = true)
+  public Object patch(@Context SecurityContext sc, @Context Request request, @Context UriInfo info,
+      @Context HttpHeaders headers, @PathParam("s") String s, Object body) throws Exception {
+    return post(sc, request, info, headers, s, body);
+  }
+
+  @DELETE
+  @Path("/{s:.*}")
+  @Consumes({MediaType.APPLICATION_JSON})
+  @Operation(hidden = true)
+  public Object delete(@Context SecurityContext sc, @Context Request request, @Context UriInfo info,
+      @Context HttpHeaders headers, @PathParam("s") String s, Object body) throws Exception {
+    return post(sc, request, info, headers, s, body);
   }
 
   Object handle(String method, SecurityContext sc, UriInfo info, HttpHeaders headers, String s,

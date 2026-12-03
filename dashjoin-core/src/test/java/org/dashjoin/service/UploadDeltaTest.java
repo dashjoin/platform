@@ -3,18 +3,12 @@ package org.dashjoin.service;
 import static org.dashjoin.service.UnionDatabaseNestedDeltaTest.m;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
-import java.io.ByteArrayInputStream;
 import java.io.File;
-import java.io.InputStream;
-import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
-import java.util.Arrays;
-import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import org.dashjoin.model.Table;
-import org.jboss.resteasy.plugins.providers.multipart.InputPart;
-import org.jboss.resteasy.plugins.providers.multipart.MultipartFormDataInput;
+import org.jboss.resteasy.reactive.multipart.FileUpload;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.BeforeEach;
@@ -22,8 +16,6 @@ import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentMatchers;
 import io.quarkus.test.junit.QuarkusTest;
 import jakarta.inject.Inject;
-import jakarta.ws.rs.core.MultivaluedHashMap;
-import jakarta.ws.rs.core.MultivaluedMap;
 import jakarta.ws.rs.core.SecurityContext;
 
 /**
@@ -72,25 +64,11 @@ public class UploadDeltaTest {
   }
 
   /** the uploaded files: file name to JSON */
-  MultipartFormDataInput upload(String... nameAndJson) throws Exception {
-    List<InputPart> parts = new ArrayList<>();
-    for (int i = 0; i < nameAndJson.length; i += 2) {
-      MultivaluedMap<String, String> headers = new MultivaluedHashMap<>();
-      headers.put("Content-Disposition",
-          Arrays.asList("filename=\"" + nameAndJson[i] + "\""));
-      InputPart part = mock(InputPart.class);
-      when(part.getHeaders()).thenReturn(headers);
-      String json = nameAndJson[i + 1];
-      // the body is read once per pass over the parts
-      when(part.getBody(InputStream.class, null)).thenAnswer(
-          inv -> new ByteArrayInputStream(json.getBytes(StandardCharsets.UTF_8)));
-      parts.add(part);
-    }
-    Map<String, List<InputPart>> map = new HashMap<>();
-    map.put("file", parts);
-    MultipartFormDataInput input = mock(MultipartFormDataInput.class);
-    when(input.getFormDataMap()).thenReturn(map);
-    return input;
+  List<FileUpload> upload(String... nameAndJson) throws Exception {
+    List<FileUpload> parts = new ArrayList<>();
+    for (int i = 0; i < nameAndJson.length; i += 2)
+      parts.add(TestUpload.file(nameAndJson[i], nameAndJson[i + 1]));
+    return parts;
   }
 
   /** what the app stores (null: nothing) */

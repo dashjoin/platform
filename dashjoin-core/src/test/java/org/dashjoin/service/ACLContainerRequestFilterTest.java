@@ -1,11 +1,10 @@
 package org.dashjoin.service;
 
-import java.net.URI;
-import java.net.URISyntaxException;
 import java.security.Principal;
 import java.util.Arrays;
 import jakarta.ws.rs.ForbiddenException;
 import jakarta.ws.rs.NotAuthorizedException;
+import jakarta.ws.rs.container.ContainerRequestContext;
 import jakarta.ws.rs.core.SecurityContext;
 import jakarta.ws.rs.core.UriInfo;
 import org.dashjoin.function.AbstractConfigurableFunction;
@@ -14,9 +13,6 @@ import org.dashjoin.model.QueryMeta;
 import org.dashjoin.model.Table;
 import org.dashjoin.service.ACLContainerRequestFilter.Operation;
 import org.dashjoin.util.MapUtil;
-import org.jboss.resteasy.core.interception.jaxrs.ResponseContainerRequestContext;
-import org.jboss.resteasy.mock.MockHttpRequest;
-import org.jboss.resteasy.specimpl.ResteasyUriInfo;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentMatchers;
@@ -129,60 +125,38 @@ public class ACLContainerRequestFilterTest {
   }
 
   /**
+   * request context for the given path and security context
+   */
+  ContainerRequestContext request(String path, SecurityContext sc) {
+    UriInfo uriInfo = Mockito.mock(UriInfo.class);
+    Mockito.when(uriInfo.getPath()).thenReturn(path);
+    ContainerRequestContext ctx = Mockito.mock(ContainerRequestContext.class);
+    Mockito.when(ctx.getUriInfo()).thenReturn(uriInfo);
+    Mockito.when(ctx.getSecurityContext()).thenReturn(sc);
+    return ctx;
+  }
+
+  /**
    * make sure GET throws 401 unauthorized
    */
   @Test
   public void testFilter() throws Exception {
     Assertions.assertThrows(NotAuthorizedException.class, () -> {
       ACLContainerRequestFilter f = new ACLContainerRequestFilter();
-      f.filter(new ResponseContainerRequestContext(MockHttpRequest.create("GET", "/")));
+      f.filter(request("/", null));
     });
   }
-
 
   /**
    * authenticated requests pass the filter
    */
   @Test
   public void testQuery() throws Exception {
+    SecurityContext sc = Mockito.mock(SecurityContext.class);
+    Mockito.when(sc.getUserPrincipal()).thenReturn(new UnixPrincipal("root"));
+    Mockito.when(sc.isUserInRole(ArgumentMatchers.anyString())).thenReturn(true);
     ACLContainerRequestFilter f = new ACLContainerRequestFilter();
-    f.filter(new ResponseContainerRequestContext(null) {
-
-      @Override
-      public SecurityContext getSecurityContext() {
-        return new SecurityContext() {
-
-          @Override
-          public Principal getUserPrincipal() {
-            return new UnixPrincipal("root");
-          }
-
-          @Override
-          public boolean isUserInRole(String role) {
-            return true;
-          }
-
-          @Override
-          public boolean isSecure() {
-            return false;
-          }
-
-          @Override
-          public String getAuthenticationScheme() {
-            return null;
-          }
-        };
-      }
-
-      @Override
-      public UriInfo getUriInfo() {
-        try {
-          return new ResteasyUriInfo(new URI("/database/query/list"));
-        } catch (URISyntaxException e) {
-          throw new RuntimeException();
-        }
-      }
-    });
+    f.filter(request("/database/query/list", sc));
   }
 
 }
