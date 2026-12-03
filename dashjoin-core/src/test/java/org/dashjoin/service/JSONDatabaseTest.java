@@ -411,14 +411,9 @@ public class JSONDatabaseTest extends AbstractDatabaseTest {
   public void testSingleQuoteMultiLine() throws Exception {
     String newline = "\n";
 
-    try {
-      // single quote and multi line
-      Assertions.assertEquals("{x=1" + newline + "2}", "" + JSONDatabase.objectMapper
-          .readValue(("{\"x\": '1" + newline + "2'}").getBytes(), JSONDatabase.tr));
-      Assertions.fail();
-    } catch (JsonParseException ok) {
-
-    }
+    // single quote and multi line (rejected by Jackson before 2.21.8)
+    Assertions.assertEquals("{x=1" + newline + "2}", "" + JSONDatabase.objectMapper
+        .readValue(("{\"x\": '1" + newline + "2'}").getBytes(), JSONDatabase.tr));
   }
 
   public static class Payload {
