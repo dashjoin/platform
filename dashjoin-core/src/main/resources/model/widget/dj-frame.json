@@ -6,7 +6,6 @@
             "toolbar": "dj-toolbar",
             "sidebar": "dj-sidenav",
             "header": false,
-            "sidebarOpen": true,
             "tabTitle": "${title}"
         }
     }
