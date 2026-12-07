@@ -352,6 +352,7 @@ The app supports dark mode if its theme.css declares the standard color-scheme p
 ```
 
 The mode is then the user's choice from the dark mode switch in the toolbar, or the operating system's preference.
+The browser remembers the choice. Switching back to the operating system's mode forgets it, so the app follows the operating system again.
 Without it, the app stays light and the switch is hidden.
 The settings allow-dark-mode and allowDarkMode (logincfg.json) of earlier versions are still supported.
 
