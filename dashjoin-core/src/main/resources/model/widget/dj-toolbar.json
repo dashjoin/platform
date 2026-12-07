@@ -93,7 +93,7 @@
             {
                 "widget": "text",
                 "text": "${user}",
-                "class": "hidden px-2 text-muted-foreground sm:block"
+                "class": "hidden px-2 sm:block"
             },
             {
                 "widget": "logout-button"
