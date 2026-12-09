@@ -416,6 +416,13 @@
 			"output": "{\"x\": 3.1415}"
 		}
 	],
+	"openWord": [
+		{
+			"description": "Open the Word document 'file:upload/test.docx' (.docx) and return its text. Table cells are separated by tabs",
+			"code": "$openWord('file:upload/test.docx')",
+			"output": "Plan\nname\trole\njoe\teditor\n\n"
+		}
+	],
 	"parseFrontmatter": [
 		{
 			"description": "Parse frontmatter and returns markdown and YAML metadata",
