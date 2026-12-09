@@ -784,6 +784,15 @@ Sample output:
 ```json
 "{\"x\": 3.1415}"
 ```
+### openWord
+Open the Word document 'file:upload/test.docx' (.docx) and return its text. Table cells are separated by tabs
+```
+$openWord('file:upload/test.docx')
+```
+Sample output: 
+```json
+"Plan\nname\trole\njoe\teditor\n\n"
+```
 ### openXml
 Open 'file:upload/test.xml', parse the XML content, convert it to JSON and return it
 ```
