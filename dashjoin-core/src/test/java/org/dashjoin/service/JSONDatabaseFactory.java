@@ -10,9 +10,6 @@ import org.dashjoin.util.Home;
 public class JSONDatabaseFactory {
 
   public static JSONDatabase getPersistantInstance() {
-    // if (Cluster.getInstance().isClusterMode())
-    // return new JSONEtcdDatabase(Cluster.getInstance().getClusterConfiguration().getEtcdClient());
-
     String jsonDbClz = System.getenv("JSONDB_PROVIDER");
     if (jsonDbClz != null) {
       JSONDatabase jsonDb;

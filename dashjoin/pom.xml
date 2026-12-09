@@ -49,14 +49,6 @@
 		    <scope>test</scope>
 		</dependency>
 	    
-	    <!-- https://mvnrepository.com/artifact/io.etcd/jetcd-all -->
-		<dependency>
-		    <groupId>io.etcd</groupId>
-		    <artifactId>jetcd-all</artifactId>
-		    <version>0.5.3</version>
-		    <scope>compile</scope>
-		</dependency>
-
     <dependency>
       <groupId>io.quarkus</groupId>
       <artifactId>quarkus-rest-client-jackson</artifactId>
