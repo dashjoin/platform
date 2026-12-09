@@ -3,8 +3,11 @@ package org.dashjoin.service;
 import static org.mockito.Mockito.when;
 import java.util.Arrays;
 import java.util.Date;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import org.dashjoin.model.Property;
 import org.dashjoin.model.QueryMeta;
 import org.dashjoin.model.Table;
 import org.dashjoin.service.Data.Aggregation;
@@ -192,5 +195,32 @@ public class SQLDatabaseTest extends AbstractDatabaseTest {
     // traverse: 2 -dj(junit/arr/kids-> 1
     Assertions.assertEquals("[{ID=1, KIDS=2}]",
         data.traverse(sc, "junit", "ARR", "2", "dj/junit/ARR/KIDS").toString());
+  }
+
+  @Test
+  public void mergeBatch() throws Exception {
+    SQLDatabase db = (SQLDatabase) db();
+    Table s = new Table();
+    s.name = "EMP";
+    s.properties = new LinkedHashMap<>();
+    for (String col : Arrays.asList("ID", "NAME", "WORKSON")) {
+      Property p = new Property();
+      p.name = col;
+      s.properties.put(col, p);
+    }
+    s.properties.get("ID").pkpos = 0;
+    try {
+      // record 1 exists (batch insert fails), record 50 is new
+      db.merge(s, Arrays.asList(new HashMap<>(Map.of("ID", 1, "NAME", "michael")),
+          new HashMap<>(Map.of("ID", 50, "NAME", "new"))));
+      Map<String, Object> mike = db.read(s, Map.of("ID", 1));
+      Assertions.assertEquals("michael", mike.get("NAME"));
+      // omitted column keeps its value
+      Assertions.assertEquals(1000, mike.get("WORKSON"));
+      Assertions.assertEquals("new", db.read(s, Map.of("ID", 50)).get("NAME"));
+    } finally {
+      db.update(s, Map.of("ID", 1), Map.of("NAME", "mike"));
+      db.delete(s, Map.of("ID", 50));
+    }
   }
 }

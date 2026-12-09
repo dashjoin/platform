@@ -993,13 +993,172 @@ public class SQLDatabase extends AbstractDatabase {
     return args;
   }
 
+  /**
+   * bulk merge. Where the database supports it (Postgres, SQLite), this is a native batched upsert
+   * (insert ... on conflict (pk) do update). Otherwise, a batched insert is tried. If either fails
+   * (e.g. some records exist already, or a constraint other than the PK is violated), the records
+   * are merged one by one on a single connection with the semantics of
+   * AbstractDatabase.merge(Table, Map)
+   */
   @Override
   public void merge(Table m, List<Map<String, Object>> objects) throws Exception {
+    if (objects.isEmpty())
+      return;
+    if (supportsUpsert(m)) {
+      try {
+        upsert(m, objects);
+        return;
+      } catch (Exception e) {
+        // fall through to the record by record merge, which yields the original error if needed
+      }
+    } else
+      try {
+        create(m, objects);
+        return;
+      } catch (Exception e) {
+        // some records exist already - fall through
+      }
+    mergeRowByRow(m, objects);
+  }
+
+  /**
+   * native upsert requires a dialect that supports "on conflict (pk)" and a PK that is part of the
+   * insert statement (i.e. not autoincrement)
+   */
+  boolean supportsUpsert(Table m) {
+    if (!(url.startsWith("jdbc:postgresql:") || url.startsWith("jdbc:sqlite:")))
+      return false;
+    if (m.properties == null)
+      return false;
+    boolean hasPk = false;
+    for (Property p : m.properties.values())
+      if (p.pkpos != null) {
+        if (Boolean.TRUE.equals(p.readOnly))
+          return false;
+        hasPk = true;
+      }
+    return hasPk;
+  }
+
+  /**
+   * columns set when an existing record is updated: like AbstractDatabase.merge(Table, Map), the
+   * PKs and _dj_source are not changed and columns that are not present in the record keep their
+   * value
+   */
+  List<String> getUpsertUpdateColumns(Table m, Map<String, Object> object) {
+    List<String> res = new ArrayList<>();
+    for (Property p : m.properties.values()) {
+      if (p.pkpos != null || Boolean.TRUE.equals(p.readOnly) || "_dj_source".equals(p.name))
+        continue;
+      if (object.containsKey(p.name))
+        res.add(p.name);
+    }
+    return res;
+  }
+
+  /**
+   * insert ... on conflict (pk) do update set col=excluded.col (Postgres and SQLite syntax)
+   */
+  String getUpsertSQL(Table m, List<String> updateColumns) {
+    List<Property> pks = new ArrayList<>();
+    for (Property p : m.properties.values())
+      if (p.pkpos != null)
+        pks.add(p);
+    pks.sort((a, b) -> Integer.compare(a.pkpos, b.pkpos));
+
+    StringBuilder sql = new StringBuilder(getInsertSQL(m));
+    sql.append(" on conflict (");
+    for (int i = 0; i < pks.size(); i++)
+      sql.append(i == 0 ? "" : ",").append(q(pks.get(i).name));
+    sql.append(") do ");
+    if (updateColumns.isEmpty())
+      sql.append("nothing");
+    else {
+      sql.append("update set ");
+      for (int i = 0; i < updateColumns.size(); i++) {
+        String c = q(updateColumns.get(i));
+        sql.append(i == 0 ? "" : ",").append(c).append("=excluded.").append(c);
+      }
+    }
+    return sql.toString();
+  }
+
+  void upsert(Table m, List<Map<String, Object>> objects) throws Exception {
+    // records with different columns update different columns: one statement per group
+    Map<List<String>, List<Map<String, Object>>> groups = new LinkedHashMap<>();
+    for (Map<String, Object> object : objects)
+      groups.computeIfAbsent(getUpsertUpdateColumns(m, object), k -> new ArrayList<>())
+          .add(object);
+
+    try (Connection con = getConnection()) {
+      inTransaction(con, () -> {
+        for (Entry<List<String>, List<Map<String, Object>>> group : groups.entrySet())
+          try (PreparedStatement stmt = con.prepareStatement(getUpsertSQL(m, group.getKey()))) {
+            for (Map<String, Object> object : group.getValue()) {
+              int i = 1;
+              for (Object o : getArgs(m, object))
+                stmt.setObject(i++, o);
+              stmt.addBatch();
+            }
+            stmt.executeBatch();
+          }
+      });
+    }
+  }
+
+  /**
+   * same semantics as AbstractDatabase.merge(Table, Map) for each record, but using a single
+   * connection
+   */
+  void mergeRowByRow(Table m, List<Map<String, Object>> objects) throws Exception {
+    try (Connection con = getConnection()) {
+      inTransaction(con, () -> {
+        try (PreparedStatement insert = con.prepareStatement(getInsertSQL(m))) {
+          for (Map<String, Object> object : objects) {
+            try {
+              int i = 1;
+              for (Object o : getArgs(m, object))
+                insert.setObject(i++, o);
+              insert.executeUpdate();
+            } catch (SQLException assumePkViolation) {
+              Map<String, Object> update = new LinkedHashMap<>(object);
+              update.remove("_dj_source");
+              Map<String, Object> search = new HashMap<>();
+              for (Property p : m.properties.values())
+                if (p.pkpos != null)
+                  search.put(p.name, update.remove(p.name));
+              if (!update.isEmpty())
+                if (!update(con, m, search, update))
+                  throw new Exception("merge failed: " + assumePkViolation);
+            }
+          }
+        }
+      });
+    }
+  }
+
+  interface SQLWork {
+    void run() throws Exception;
+  }
+
+  /**
+   * sqlite does a transaction per statement in autocommit mode, which is very slow - run the work
+   * in a single transaction there. Failing statements do not abort the transaction in sqlite
+   */
+  void inTransaction(Connection con, SQLWork work) throws Exception {
+    if (!url.startsWith("jdbc:sqlite:")) {
+      work.run();
+      return;
+    }
+    con.setAutoCommit(false);
     try {
-      create(m, objects);
+      work.run();
+      con.commit();
     } catch (Exception e) {
-      // we assume that batch processing is transactional
-      super.merge(m, objects);
+      con.rollback();
+      throw e;
+    } finally {
+      con.setAutoCommit(true);
     }
   }
 
@@ -1120,6 +1279,13 @@ public class SQLDatabase extends AbstractDatabase {
   public boolean update(Table schema, Map<String, Object> search, Map<String, Object> object)
       throws SQLException {
     try (Connection con = getConnection()) {
+      return update(con, schema, search, object);
+    }
+  }
+
+  boolean update(Connection con, Table schema, Map<String, Object> search,
+      Map<String, Object> object) throws SQLException {
+    try {
       boolean set = false;
       List<Object> args = new ArrayList<>();
       String update = "update " + schema() + q(schema.name) + " set ";
