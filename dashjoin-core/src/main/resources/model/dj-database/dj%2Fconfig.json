@@ -1412,6 +1412,20 @@
             "djClassName": {
               "const": "org.dashjoin.function.Email"
             },
+            "server": {
+              "type": "string",
+              "title": "server",
+              "widget": "select",
+              "options": "[\"custom\", \"gmail\", \"office365\"]",
+              "class": "sm:col-span-6"
+            },
+            "oauth": {
+              "type": "string",
+              "title": "oauth",
+              "widget": "select",
+              "options": "$all('config', 'dj-function')[djClassName = 'org.dashjoin.function.OAuth2Credentials'].ID",
+              "class": "sm:col-span-6"
+            },
             "username": {
               "type": "string",
               "title": "username",
@@ -1429,6 +1443,91 @@
               "additionalProperties": {
                 "type": "string"
               }
+            }
+          }
+        },
+        {
+          "title": "Email inbox",
+          "properties": {
+            "djClassName": {
+              "const": "org.dashjoin.function.EmailInbox"
+            },
+            "server": {
+              "type": "string",
+              "title": "server",
+              "widget": "select",
+              "options": "[\"custom\", \"gmail\", \"office365\"]",
+              "class": "sm:col-span-6"
+            },
+            "oauth": {
+              "type": "string",
+              "title": "oauth",
+              "widget": "select",
+              "options": "$all('config', 'dj-function')[djClassName = 'org.dashjoin.function.OAuth2Credentials'].ID",
+              "class": "sm:col-span-6"
+            },
+            "username": {
+              "type": "string",
+              "title": "username",
+              "class": "sm:col-span-6"
+            },
+            "password": {
+              "type": "string",
+              "title": "password",
+              "writeOnly": true,
+              "class": "sm:col-span-6"
+            },
+            "properties": {
+              "type": "object",
+              "title": "properties",
+              "additionalProperties": {
+                "type": "string"
+              }
+            }
+          }
+        },
+        {
+          "title": "OAuth2 credentials",
+          "properties": {
+            "djClassName": {
+              "const": "org.dashjoin.function.OAuth2Credentials"
+            },
+            "provider": {
+              "type": "string",
+              "title": "provider",
+              "widget": "select",
+              "options": "[\"microsoft\", \"google\", \"custom\"]",
+              "class": "sm:col-span-6"
+            },
+            "tenant": {
+              "type": "string",
+              "title": "tenant",
+              "class": "sm:col-span-6"
+            },
+            "username": {
+              "type": "string",
+              "title": "username",
+              "class": "sm:col-span-6"
+            },
+            "password": {
+              "type": "string",
+              "title": "password",
+              "writeOnly": true,
+              "class": "sm:col-span-6"
+            },
+            "scope": {
+              "type": "string",
+              "title": "scope",
+              "class": "sm:col-span-6"
+            },
+            "subject": {
+              "type": "string",
+              "title": "subject",
+              "class": "sm:col-span-6"
+            },
+            "tokenUrl": {
+              "type": "string",
+              "title": "tokenUrl"
             }
           }
         },
