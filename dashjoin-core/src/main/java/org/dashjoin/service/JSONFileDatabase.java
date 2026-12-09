@@ -382,15 +382,27 @@ public class JSONFileDatabase extends JSONDatabase {
    * traverse JSON tree and externalize fields that are in externalizeFields list or end with
    * -pointer
    */
-  @SuppressWarnings("unchecked")
   void writeExternalizedStrings(Table s, Object id, File file, Object res,
       List<String> externalizeFields) throws IOException {
+    writeExternalizedStrings(s, id, file, res, externalizeFields, true, null);
+  }
+
+  /**
+   * @param root res is the record itself
+   * @param name the key of res if res is a map that is keyed by name in a nested map such as
+   *        tables.CHANGE_SET in a dj-database record. Used as prefix of generated file names,
+   *        null otherwise
+   */
+  @SuppressWarnings("unchecked")
+  void writeExternalizedStrings(Table s, Object id, File file, Object res,
+      List<String> externalizeFields, boolean root, String name) throws IOException {
     if (res instanceof Map) {
       Map<String, Object> map = (Map<String, Object>) res;
 
       // first, handle all field-pointer entries
       for (Entry<String, Object> e : new ArrayList<>(map.entrySet())) {
-        writeExternalizedStrings(s, id, file, e.getValue(), externalizeFields);
+        writeExternalizedStrings(s, id, file, e.getValue(), externalizeFields, false,
+            root ? null : e.getKey());
         if (e.getKey().endsWith("-pointer")) {
           String field = e.getKey().substring(0, e.getKey().length() - "-pointer".length());
           if (map.get(field) == null)
@@ -405,12 +417,12 @@ public class JSONFileDatabase extends JSONDatabase {
       for (Entry<String, Object> e : new ArrayList<>(map.entrySet())) {
         if (externalizeFields.contains(e.getKey()) || (autoExternalize
             && e.getValue() instanceof String && ((String) e.getValue()).contains("\n")))
-          writeString(id, e.getKey(), file, map, generatePointer(s, id, e));
+          writeString(id, e.getKey(), file, map, generatePointer(s, id, e, name));
       }
     }
     if (res instanceof List) {
       for (Object i : (List<Object>) res)
-        writeExternalizedStrings(s, id, file, i, externalizeFields);
+        writeExternalizedStrings(s, id, file, i, externalizeFields, false, null);
     }
   }
 
@@ -526,6 +538,15 @@ public class JSONFileDatabase extends JSONDatabase {
       case "removeEdge":
         return "jsonata";
 
+      // table triggers
+      case "before-create":
+      case "after-create":
+      case "before-update":
+      case "after-update":
+      case "before-delete":
+      case "after-delete":
+        return "jsonata";
+
       case "expression":
         return "jsonata";
       case "foreach":
@@ -560,7 +581,16 @@ public class JSONFileDatabase extends JSONDatabase {
    */
   String generatePointer(Table s, Object id, Entry<String, Object> e)
       throws UnsupportedEncodingException {
-    String field = e.getKey();
+    return generatePointer(s, id, e, null);
+  }
+
+  /**
+   * generate an unused pointer name with a suitable file extension. If name is given (e.g. the
+   * table of a trigger), the pointer is name.field.ext
+   */
+  String generatePointer(Table s, Object id, Entry<String, Object> e, String name)
+      throws UnsupportedEncodingException {
+    String field = (name == null ? "" : Escape.filename(name) + ".") + e.getKey();
     List<String> names = new ArrayList<>();
     for (File f : secondaryFiles(s, id))
       names.add(f.getName());

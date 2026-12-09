@@ -296,6 +296,42 @@ public class JSONDatabaseTest extends AbstractDatabaseTest {
 
 
 
+  /**
+   * multi line strings in maps keyed by name (e.g. the triggers in tables.T) are externalized to
+   * files named after that key
+   */
+  @SuppressWarnings("unchecked")
+  @Test
+  public void externalizeNamedMapTest() throws Exception {
+    String id = "dj/extnames";
+    File dir = new File("model/dj-database");
+    for (String f : new String[] {".json", ".T1.before-create.jsonata",
+        ".T2.before-create.jsonata", ".layout-pointer-test.md"})
+      new File(dir, Escape.filename(id) + f).delete();
+    JSONDatabase db = JSONDatabaseFactory.getPersistantInstance();
+    FieldUtils.writeField(db, "services", services, true);
+    if (!(db instanceof JSONFileDatabase))
+      return;
+
+    Map<String, Object> tables = MapUtil.of("T1", MapUtil.of("before-create", "a\nb"), "T2",
+        MapUtil.of("before-create", "c\nd"));
+    db.create(ofName("dj-database"),
+        MapUtil.of("ID", id, "tables", tables, "layout", MapUtil.of("markdown", "# x\ny")));
+
+    Map<String, Object> res = db.read(ofName("dj-database"), of("ID", id));
+    Map<String, Object> t1 = (Map<String, Object>) ((Map<String, Object>) res.get("tables")).get("T1");
+    Map<String, Object> t2 = (Map<String, Object>) ((Map<String, Object>) res.get("tables")).get("T2");
+    Assertions.assertEquals("T1.before-create.jsonata", t1.get("before-create-pointer"));
+    Assertions.assertEquals("T2.before-create.jsonata", t2.get("before-create-pointer"));
+    Assertions.assertEquals("a\nb", t1.get("before-create"));
+    // a map directly below the record root keeps the plain field name
+    Assertions.assertEquals("markdown.md",
+        ((Map<String, Object>) res.get("layout")).get("markdown-pointer"));
+
+    db.delete(ofName("dj-database"), of("ID", id));
+    Assertions.assertFalse(new File(dir, Escape.filename(id) + ".T1.before-create.jsonata").exists());
+  }
+
   @Test
   public void crudQueryCatalogTest() throws Exception {
     for (String id : new String[] {"id", "%"})
