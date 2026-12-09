@@ -2,17 +2,15 @@ package org.dashjoin.service;
 
 import java.io.InputStream;
 import java.util.Collections;
-import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Set;
-import java.util.regex.Pattern;
+import java.util.concurrent.ConcurrentHashMap;
 import jakarta.enterprise.context.ApplicationScoped;
 import org.dashjoin.model.QueryMeta;
 import org.dashjoin.model.Table;
+import org.dashjoin.util.ClasspathResources;
 import org.dashjoin.util.Escape;
-import org.reflections.Reflections;
-import org.reflections.scanners.ResourcesScanner;
 
 /**
  * loads config info from classpath (allows applications to bundle config data with code)
@@ -21,13 +19,12 @@ import org.reflections.scanners.ResourcesScanner;
 @JSONReadonlyDatabase
 public class JSONClassloaderDatabase extends JSONDatabase {
 
-  static Map<String, Set<String>> cache = new HashMap<>();
+  // read-only sets that keep the HashSet iteration order callers depend on (Set.copyOf would not)
+  static Map<String, Set<String>> cache = new ConcurrentHashMap<>();
 
   Set<String> scan(String part) {
-    if (!cache.containsKey(part))
-      cache.put(part, new Reflections("model." + part, new ResourcesScanner())
-          .getResources(Pattern.compile(".*\\.json")));
-    return cache.get(part);
+    return cache.computeIfAbsent(part,
+        k -> Collections.unmodifiableSet(ClasspathResources.list("model/" + k, ".json")));
   }
 
   @Override
