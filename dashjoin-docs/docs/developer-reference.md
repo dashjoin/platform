@@ -221,6 +221,7 @@ Configuration:
 * username: credential username
 * password: credential password
 * apiKey: if true, use username / password as another header - this feature can be used to pass API keys etc. while not having to show the key in plain text in the header input form. If this value is omitted or false, username and password are converted to a basic authentication header
+* urls: optional URL prefixes the credential is sent to automatically (see below)
 
 Examples:
 
@@ -252,6 +253,26 @@ $curl("POST", "https://example.com/api/login", {"user": "admin", "password": "ex
 
 Users must have one of the roles of the Credentials function in order to use it (admin only if it has no roles).
 
+Sending credentials automatically: list URL prefixes in urls, and the $open... and $stream... functions
+($openCsv, $openExcel, $openJson, $openText, $openWord, $openXml, $openYaml, $streamCsv, $streamJson, $streamXml, $streamData)
+send the credential with every request to a matching URL - no argument is needed:
+
+```
+$openJson("https://api.example.com/v1/orders")
+```
+
+A prefix matches http(s) URLs with the same scheme, host and port whose path starts with the prefix's path, e.g.
+https://api.example.com/v1 matches https://api.example.com/v1/orders but not https://api.example.com/v2 or
+https://api.example.com.evil.org. A host starting with *. matches all its subdomains (https://*.sharepoint.com).
+If several credentials match, the one with the most specific prefix is used (an exact host before a wildcard, then the longer path).
+The credential is not sent if the URL contains a user name itself (https://user:password@...).
+
+$curl and $ls use the urls as well. For $curl, an explicit Authorization header (a credential name or a literal value) takes precedence,
+and headers set explicitly are never replaced. Unlike the $open... functions, $curl does not translate SharePoint links to Microsoft Graph,
+so it can still call SharePoint's own REST API.
+This works for basic authentication, API keys and [OAuth2Credentials](#oauth2credentials). As with $curl, users must have one of the credential's roles;
+otherwise the request is refused.
+
 ### OAuth2Credentials
 
 OAuth2 credentials for server to server access (no user interaction). The function obtains access tokens from the provider's token endpoint
@@ -279,6 +300,21 @@ Example: call Microsoft Graph with a credential "graph" whose scope is https://g
 
 ```
 $curl('GET', 'https://graph.microsoft.com/v1.0/users/invoices@example.com/messages?$top=5', null, {'Authorization': 'graph'})
+```
+
+SharePoint and OneDrive for Business: create OAuth2Credentials with provider microsoft, scope https://graph.microsoft.com/.default
+and urls https://*.sharepoint.com. The app registration needs the Microsoft Graph application permission Files.Read.All
+(or Sites.Read.All) with admin consent. Files can then be read with links as copied from the browser - the address bar,
+the path in the details pane, or "Copy link". The platform reads them via Microsoft Graph:
+
+```
+$openExcel("https://example.sharepoint.com/sites/Sales/Shared%20Documents/Plan.xlsx")
+```
+
+$ls lists SharePoint folders the same way (any link to the folder, optionally with a wildcard). The url of each entry is the folder's path and the entry's name:
+
+```
+$ls("https://example.sharepoint.com/sites/Sales/Shared%20Documents/*.xlsx").$openExcel(url)
 ```
 
 ### MCPServer

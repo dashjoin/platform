@@ -25,6 +25,7 @@ import java.util.logging.Level;
 import java.util.logging.Logger;
 import org.apache.commons.io.IOUtils;
 import org.dashjoin.function.AbstractConfigurableFunction;
+import org.dashjoin.function.Credentials;
 import org.dashjoin.model.AbstractDatabase;
 import org.dashjoin.model.Property;
 import org.dashjoin.model.QueryMeta;
@@ -109,6 +110,18 @@ public class PojoDatabase extends UnionDatabase implements Config {
     if (db == null)
       throw new IllegalArgumentException("Unknown function: " + id);
     return db;
+  }
+
+  @Override
+  public List<Credentials> getUrlCredentials() throws Exception {
+    List<Credentials> res = new ArrayList<>();
+    for (Map<String, Object> r : query(QueryMeta.ofQuery("dj-function"), null))
+      if (r.get("urls") instanceof List && !((List<?>) r.get("urls")).isEmpty()) {
+        Object f = getFunction("" + r.get("ID"));
+        if (f instanceof Credentials)
+          res.add((Credentials) f);
+      }
+    return res;
   }
 
   /**
