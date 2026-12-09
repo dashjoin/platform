@@ -307,6 +307,12 @@ the path in the details pane, or "Copy link". The platform reads them via Micros
 $openExcel("https://example.sharepoint.com/sites/Sales/Shared%20Documents/Plan.xlsx")
 ```
 
+$ls lists SharePoint folders the same way (any link to the folder, optionally with a wildcard). The url of each entry is the folder's path and the entry's name:
+
+```
+$ls("https://example.sharepoint.com/sites/Sales/Shared%20Documents/*.xlsx").$openExcel(url)
+```
+
 ### MCPServer
 
 Allows configuring an external MCP server. Tools offered by this server can be attached to AIApp.
