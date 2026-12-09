@@ -266,6 +266,10 @@ https://api.example.com/v1 matches https://api.example.com/v1/orders but not htt
 https://api.example.com.evil.org. A host starting with *. matches all its subdomains (https://*.sharepoint.com).
 If several credentials match, the one with the most specific prefix is used (an exact host before a wildcard, then the longer path).
 The credential is not sent if the URL contains a user name itself (https://user:password@...).
+
+$curl and $ls use the urls as well. For $curl, an explicit Authorization header (a credential name or a literal value) takes precedence,
+and headers set explicitly are never replaced. Unlike the $open... functions, $curl does not translate SharePoint links to Microsoft Graph,
+so it can still call SharePoint's own REST API.
 This works for basic authentication, API keys and [OAuth2Credentials](#oauth2credentials). As with $curl, users must have one of the credential's roles;
 otherwise the request is refused.
 
