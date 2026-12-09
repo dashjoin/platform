@@ -12,7 +12,7 @@ import java.util.zip.ZipEntry;
 import java.util.zip.ZipInputStream;
 import org.apache.http.NameValuePair;
 import org.apache.http.client.utils.URLEncodedUtils;
-import org.apache.poi.util.BoundedInputStream;
+import org.apache.commons.io.input.BoundedInputStream;
 
 /**
  * Represents a file resource.
@@ -101,6 +101,6 @@ public class FileResource {
       return fin;
 
     fin.skip(start);
-    return new BoundedInputStream(fin, size);
+    return BoundedInputStream.builder().setInputStream(fin).setMaxCount(size).get();
   }
 }
