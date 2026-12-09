@@ -23,6 +23,11 @@ public abstract class Excel2data extends AbstractVarArgFunction<Object> {
 
   protected FormulaEvaluator evaluator;
 
+  /**
+   * if set, only this sheet is parsed
+   */
+  protected String sheet;
+
   @Override
   public String getType() {
     return "read";
@@ -33,6 +38,8 @@ public abstract class Excel2data extends AbstractVarArgFunction<Object> {
     evaluator = wb.getCreationHelper().createFormulaEvaluator();
     Map<String, List<Map<String, Object>>> res = new LinkedHashMap<>();
     for (Sheet sheet : wb) {
+      if (this.sheet != null && !this.sheet.equals(sheet.getSheetName()))
+        continue;
       Iterator<Row> records = sheet.iterator();
       List<Map<String, Object>> table = new ArrayList<>();
       res.put(sheet.getSheetName(), table);
@@ -41,9 +48,7 @@ public abstract class Excel2data extends AbstractVarArgFunction<Object> {
       Map<Integer, String> cols = new LinkedHashMap<>();
       while (cols.isEmpty() && records.hasNext())
         for (Cell cell : records.next()) {
-          Object val = getCellValue(cell);
-          // trim headings, including non-breaking spaces which trim() does not remove
-          String name = val == null ? "" : ("" + val).replace(' ', ' ').trim();
+          String name = heading(getCellValue(cell));
           if (!name.isEmpty())
             cols.put(cell.getColumnIndex(), name);
         }
@@ -57,6 +62,14 @@ public abstract class Excel2data extends AbstractVarArgFunction<Object> {
       }
     }
     return res;
+  }
+
+  /**
+   * the trimmed heading of a header cell value, including non-breaking spaces which trim() does not
+   * remove. Returns "" for an empty cell
+   */
+  protected static String heading(Object val) {
+    return val == null ? "" : ("" + val).replace('\u00A0', ' ').trim();
   }
 
   protected Object getCellValue(Cell cell) {
