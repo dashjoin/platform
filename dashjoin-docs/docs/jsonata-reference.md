@@ -85,6 +85,7 @@ openCsv | $openCsv(url, options) | Parses CSV at the url and converts it to JSON
 openExcel | $openExcel(url) | Parses Excel at the url and converts it to JSON
 openJson | $openJson(url) | Parses JSON at the url
 openText | $openText(url, encoding) | Parses the url and converts it to a string. Possible encodings are: UTF_8 (default), BASE_64, ISO_8859_1
+openWord | $openWord(url) | Extracts the text of the Word document (.docx) at the url: paragraphs, tables (cells separated by tabs), headers and footers. The older .doc format is not supported
 openXml | $openXml(url, arrays) | Parses XML at the url and converts it to JSON. In this process, openXml guesses which XML tags need to be converted to arrays and which become simple fields. This process might produce inconsistent results when the XML tree contains lists with single entries. To avoid this, you can optionally pass a list of tag names that must be arrays.
 openYaml | $openYaml(url) | Parses YAML at the url and converts it to JSON
 parseCsv | $parseCsv(csv, options) | Parses CSV and converts it to JSON (see openCsv)

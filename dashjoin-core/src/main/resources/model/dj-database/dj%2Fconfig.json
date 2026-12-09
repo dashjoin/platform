@@ -1528,6 +1528,13 @@
             "tokenUrl": {
               "type": "string",
               "title": "tokenUrl"
+            },
+            "urls": {
+              "type": "array",
+              "title": "Send automatically to URLs starting with (e.g. https://*.sharepoint.com)",
+              "items": {
+                "type": "string"
+              }
             }
           }
         },
@@ -1551,6 +1558,13 @@
             "apiKey": {
               "type": "boolean",
               "title": "Use credentials as HTTP API key"
+            },
+            "urls": {
+              "type": "array",
+              "title": "Send automatically to URLs starting with (e.g. https://*.sharepoint.com)",
+              "items": {
+                "type": "string"
+              }
             }
           }
         },
