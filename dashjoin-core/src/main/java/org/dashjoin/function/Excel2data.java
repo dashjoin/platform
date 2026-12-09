@@ -17,7 +17,7 @@ import org.apache.poi.ss.usermodel.WorkbookFactory;
 
 /**
  * Loads an excel sheet into a json structure (map of sheetname to table). we interpret the first
- * row as the table field names
+ * non-empty row as the table field names
  */
 public abstract class Excel2data extends AbstractVarArgFunction<Object> {
 
@@ -37,12 +37,16 @@ public abstract class Excel2data extends AbstractVarArgFunction<Object> {
       List<Map<String, Object>> table = new ArrayList<>();
       res.put(sheet.getSheetName(), table);
 
+      // the header is the first row that has a value: skip leading empty rows
       Map<Integer, String> cols = new LinkedHashMap<>();
-      for (Cell cell : records.next()) {
-        Object val = getCellValue(cell);
-        if (val != null)
-          cols.put(cell.getColumnIndex(), "" + val);
-      }
+      while (cols.isEmpty() && records.hasNext())
+        for (Cell cell : records.next()) {
+          Object val = getCellValue(cell);
+          // trim headings, including non-breaking spaces which trim() does not remove
+          String name = val == null ? "" : ("" + val).replace(' ', ' ').trim();
+          if (!name.isEmpty())
+            cols.put(cell.getColumnIndex(), name);
+        }
 
       while (records.hasNext()) {
         Map<String, Object> row = new LinkedHashMap<>();
