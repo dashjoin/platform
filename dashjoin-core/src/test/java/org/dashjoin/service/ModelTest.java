@@ -6,16 +6,14 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Map.Entry;
-import java.util.regex.Pattern;
 import org.dashjoin.function.lint.Finding;
 import org.dashjoin.function.lint.Linter;
 import org.dashjoin.function.lint.Rules;
 import org.dashjoin.function.lint.Severity;
 import org.dashjoin.model.QueryMeta;
+import org.dashjoin.util.ClasspathResources;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
-import org.reflections.Reflections;
-import org.reflections.scanners.ResourcesScanner;
 import com.dashjoin.jsonata.Jsonata;
 import com.dashjoin.jsonata.Jsonata.JFunction;
 import com.dashjoin.jsonata.Jsonata.JFunctionCallable;
@@ -41,8 +39,7 @@ public class ModelTest {
   public void parseJson() throws Exception {
     for (String folder : new String[] {"Dashjoin", "dj-query-catalog", "widget", "page",
         "dj-database", "dj-function", "dj-config", "dj-library"})
-      for (String s : new Reflections("model." + folder, new ResourcesScanner())
-          .getResources(Pattern.compile(".*\\.json"))) {
+      for (String s : ClasspathResources.list("model/" + folder, ".json")) {
         // System.out.println(getClass() + " " + s);
         JsonNode tree = om.readTree(getClass().getResourceAsStream("/" + s));
         if (folder.equals("dj-query-catalog"))
@@ -61,8 +58,7 @@ public class ModelTest {
     Map<String, List<Map<String, Object>>> records = new LinkedHashMap<>();
     for (String folder : new String[] {"Dashjoin", "dj-query-catalog", "widget", "page",
         "dj-database", "dj-function", "dj-config", "dj-library"})
-      for (String s : new Reflections("model." + folder, new ResourcesScanner())
-          .getResources(Pattern.compile(".*\\.json")))
+      for (String s : ClasspathResources.list("model/" + folder, ".json"))
         records.computeIfAbsent(folder, k -> new ArrayList<>())
             .add(om.readValue(getClass().getResourceAsStream("/" + s), JSONDatabase.tr));
 
@@ -73,8 +69,7 @@ public class ModelTest {
     for (Entry<String, List<Map<String, Object>>> e : records.entrySet())
       for (Map<String, Object> record : e.getValue())
         lint.record(e.getKey(), record);
-    for (String s : new Reflections("template", new ResourcesScanner())
-        .getResources(Pattern.compile(".*\\.json"))) {
+    for (String s : ClasspathResources.list("template", ".json")) {
       JsonNode template = om.readTree(getClass().getResourceAsStream("/" + s));
       lint.layout(s, "", template);
       lint.expressions(s, "", template, false);
@@ -91,8 +86,7 @@ public class ModelTest {
    */
   @Test
   public void djDatabase() throws Exception {
-    for (String s : new Reflections("model.dj-database", new ResourcesScanner())
-        .getResources(Pattern.compile(".*\\.json"))) {
+    for (String s : ClasspathResources.list("model/dj-database", ".json")) {
       // System.out.println(getClass() + " " + s);
       if (!s.contains("northwind"))
         check(s);

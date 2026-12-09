@@ -46,18 +46,19 @@
     		<scope>test</scope>
 		</dependency>
 
-		<!-- https://mvnrepository.com/artifact/org.reflections/reflections -->
+		<!-- jdbc / SQL stuff
+			Plain JDBC drivers (versions from the Quarkus BOM) instead of the quarkus-jdbc-* extensions:
+			databases are pooled with commons-dbcp2, and the extensions pull in Agroal and Narayana JTA,
+			which are unused and warn at startup when no Quarkus datasource is defined. -->
 		<dependency>
-		    <groupId>org.reflections</groupId>
-		    <artifactId>reflections</artifactId>
-		    <!-- version not provided by Quarkus -->
-		    <version>0.9.11</version>
+			<groupId>com.h2database</groupId>
+			<artifactId>h2</artifactId>
 		</dependency>
-
-		<!-- jdbc / SQL stuff -->
+		<!-- H2 needs JTS for GEOMETRY columns (quarkus-jdbc-h2 added it, version not in the Quarkus BOM) -->
 		<dependency>
-			<groupId>io.quarkus</groupId>
-			<artifactId>quarkus-jdbc-h2</artifactId>
+			<groupId>org.locationtech.jts</groupId>
+			<artifactId>jts-core</artifactId>
+			<version>1.19.0</version>
 		</dependency>
 		<dependency>
 			<groupId>org.apache.commons</groupId>
@@ -72,14 +73,18 @@
 
 		<!-- Postgres - note: might move JDBC deps into apps -->
 		<dependency>
-		    <groupId>io.quarkus</groupId>
-		    <artifactId>quarkus-jdbc-postgresql</artifactId>
+		    <groupId>org.postgresql</groupId>
+		    <artifactId>postgresql</artifactId>
 		</dependency>
 
-		<!-- MS SQL server -->
+		<!-- MS SQL server (antlr4-runtime is optional in mssql-jdbc, quarkus-jdbc-mssql added it) -->
 		<dependency>
-			<groupId>io.quarkus</groupId>
-			<artifactId>quarkus-jdbc-mssql</artifactId>
+			<groupId>com.microsoft.sqlserver</groupId>
+			<artifactId>mssql-jdbc</artifactId>
+		</dependency>
+		<dependency>
+			<groupId>org.antlr</groupId>
+			<artifactId>antlr4-runtime</artifactId>
 		</dependency>
 
 		<!-- https://mvnrepository.com/artifact/mysql/mysql-connector-java -->
@@ -121,8 +126,8 @@
 		</dependency>
 
 		<dependency>
-			<groupId>io.quarkus</groupId>
-			<artifactId>quarkus-jdbc-db2</artifactId>
+			<groupId>com.ibm.db2</groupId>
+			<artifactId>jcc</artifactId>
 		</dependency>
 
 		<!-- https://mvnrepository.com/artifact/com.sap.cloud.db.jdbc/ngdbc 
