@@ -316,12 +316,17 @@ public abstract class AbstractDatabase implements Database {
    * default implementation for delete all table entries
    */
   public void delete(Table m) throws Exception {
+    List<Map<String, Object>> previous = null;
     for (;;) {
       List<Map<String, Object>> batch =
           deleteTableDb().all(m, 0, getBatchSize(), null, false, null);
       if (batch.isEmpty())
         return;
+      // the previous delete did not remove these records - avoid looping forever
+      if (batch.equals(previous))
+        throw new Exception("Could not delete the records of table " + m.name);
       delete(m, batch);
+      previous = batch;
     }
   }
 

@@ -223,4 +223,46 @@ public class SQLDatabaseTest extends AbstractDatabaseTest {
       db.delete(s, Map.of("ID", 50));
     }
   }
+
+  @Test
+  public void deleteBatch() throws Exception {
+    SQLDatabase db = (SQLDatabase) db();
+    Table s = new Table();
+    s.name = "EMP";
+    s.properties = new LinkedHashMap<>();
+    for (String col : Arrays.asList("ID", "NAME")) {
+      Property p = new Property();
+      p.name = col;
+      s.properties.put(col, p);
+    }
+    s.properties.get("ID").pkpos = 0;
+    try {
+      db.create(s, Arrays.asList(Map.of("ID", 60, "NAME", "a"), Map.of("ID", 61, "NAME", "b"),
+          Map.of("ID", 62, "NAME", "c")));
+      db.delete(s, Arrays.asList(Map.of("ID", 60), Map.of("ID", 61)));
+      Assertions.assertNull(db.read(s, Map.of("ID", 60)));
+      Assertions.assertNull(db.read(s, Map.of("ID", 61)));
+      Assertions.assertNotNull(db.read(s, Map.of("ID", 62)));
+      Assertions.assertNotNull(db.read(s, Map.of("ID", 1)));
+    } finally {
+      db.delete(s, Map.of("ID", 62));
+    }
+  }
+
+  @Test
+  public void deleteAll() throws Exception {
+    SQLDatabase db = (SQLDatabase) db();
+    Table s = new Table();
+    s.name = "NOKEY";
+    s.properties = new LinkedHashMap<>();
+    for (String col : Arrays.asList("ID", "NAME")) {
+      Property p = new Property();
+      p.name = col;
+      s.properties.put(col, p);
+    }
+    db.create(s, Arrays.asList(Map.of("ID", 1, "NAME", "a"), Map.of("ID", 2, "NAME", "b")));
+    Assertions.assertEquals(2, db.all(s, null, null, null, false, null).size());
+    db.delete(s);
+    Assertions.assertEquals(0, db.all(s, null, null, null, false, null).size());
+  }
 }

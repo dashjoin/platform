@@ -43,4 +43,19 @@ public class AbstractSourceTest {
   public void testNull() {
     Assertions.assertEquals("string", Provider.type("x", asList(of("x", null), of("x", null))));
   }
+
+  @Test
+  public void testNormalizeKey() {
+    // a bigint PK read from the DB matches the int from the ETL data
+    Assertions.assertEquals(AbstractSource.normalizeKey(of("ID", 1L)),
+        AbstractSource.normalizeKey(of("ID", 1)));
+    Assertions.assertEquals(AbstractSource.normalizeKey(of("ID", new java.math.BigDecimal("10.00"))),
+        AbstractSource.normalizeKey(of("ID", 10.0)));
+    Assertions.assertNotEquals(AbstractSource.normalizeKey(of("ID", 1)),
+        AbstractSource.normalizeKey(of("ID", 2)));
+    // non numbers are not changed
+    Assertions.assertEquals(of("ID", "1"), AbstractSource.normalizeKey(of("ID", "1")));
+    Assertions.assertNotEquals(AbstractSource.normalizeKey(of("ID", "1")),
+        AbstractSource.normalizeKey(of("ID", 1)));
+  }
 }

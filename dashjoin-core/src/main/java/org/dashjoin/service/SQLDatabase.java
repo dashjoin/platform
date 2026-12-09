@@ -940,22 +940,18 @@ public class SQLDatabase extends AbstractDatabase {
   @Override
   public void create(Table m, List<Map<String, Object>> objects) throws Exception {
     try (Connection con = getConnection()) {
-      if (url.startsWith("jdbc:sqlite:"))
-        // despite using a batch, sqlite seems to do transactions for each row - turn off autocommit
-        con.setAutoCommit(false);
-      try (PreparedStatement stmt = con.prepareStatement(getInsertSQL(m))) {
-        for (Map<String, Object> object : objects) {
-          int i = 1;
-          for (Object o : getArgs(m, object))
-            stmt.setObject(i++, o);
-          stmt.addBatch();
+      // despite using a batch, sqlite seems to do transactions for each row
+      inTransaction(con, () -> {
+        try (PreparedStatement stmt = con.prepareStatement(getInsertSQL(m))) {
+          for (Map<String, Object> object : objects) {
+            int i = 1;
+            for (Object o : getArgs(m, object))
+              stmt.setObject(i++, o);
+            stmt.addBatch();
+          }
+          stmt.executeBatch();
         }
-        stmt.executeBatch();
-      }
-      if (url.startsWith("jdbc:sqlite:")) {
-        con.commit();
-        con.setAutoCommit(true);
-      }
+      });
     }
   }
 
@@ -1330,6 +1326,61 @@ public class SQLDatabase extends AbstractDatabase {
       throw new SQLException(e.getMessage() + ": " + object, e);
     }
     return true;
+  }
+
+  /**
+   * batched delete by PK. Falls back to deleting record by record if the table has no PK or a
+   * search does not contain all PK columns
+   */
+  @Override
+  public void delete(Table s, List<Map<String, Object>> searches) throws Exception {
+    if (searches.isEmpty())
+      return;
+    List<String> pks = new ArrayList<>();
+    if (s.properties != null)
+      for (Property p : s.properties.values())
+        if (p.pkpos != null)
+          pks.add(p.name);
+    boolean complete = !pks.isEmpty();
+    for (Map<String, Object> search : searches)
+      if (!search.keySet().containsAll(pks))
+        complete = false;
+    if (!complete) {
+      super.delete(s, searches);
+      return;
+    }
+
+    String delete = "delete from " + schema() + q(s.name) + " where ";
+    for (int i = 0; i < pks.size(); i++)
+      delete = delete + (i == 0 ? "" : " and ") + q(pks.get(i)) + "=?";
+    if (log.isLoggable(Level.DEBUG))
+      log.fine("delete=" + delete);
+
+    String sql = delete;
+    try (Connection con = getConnection()) {
+      inTransaction(con, () -> {
+        try (PreparedStatement stmt = con.prepareStatement(sql)) {
+          for (Map<String, Object> search : searches) {
+            int i = 1;
+            for (String pk : pks)
+              stmt.setObject(i++, search.get(pk));
+            stmt.addBatch();
+          }
+          stmt.executeBatch();
+        }
+      });
+    }
+  }
+
+  /**
+   * delete all table entries with a single statement
+   */
+  @Override
+  public void delete(Table m) throws Exception {
+    try (Connection con = getConnection();
+        java.sql.Statement stmt = con.createStatement()) {
+      stmt.executeUpdate("delete from " + schema() + q(m.name));
+    }
   }
 
   @Override

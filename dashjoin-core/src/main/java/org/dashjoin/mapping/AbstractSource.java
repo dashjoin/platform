@@ -1,6 +1,7 @@
 package org.dashjoin.mapping;
 
 import static org.dashjoin.util.MapUtil.of;
+import java.math.BigDecimal;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.Date;
@@ -226,22 +227,24 @@ public abstract class AbstractSource extends AbstractMapping<Void> {
         throw new Exception("Table '" + table.getKey()
             + "' does not exist. Change the mapping or select 'create schema'.");
 
-      // IDs of the previous run
-      Set<Map<String, Object>> delete = new HashSet<>();
-      if ("Refresh".equals(oldData))
+      // IDs of the previous run (normalized key -> search map with the DB values)
+      boolean refresh = "Refresh".equals(oldData);
+      Map<Map<String, Object>, Map<String, Object>> delete = new HashMap<>();
+      if (refresh) {
         for (Map<String, Object> row : db.all(t, null, null, null, false, of("_dj_source", ID))) {
           Map<String, Object> search = new HashMap<>();
           for (Property p : t.properties.values())
             if (p.pkpos != null)
               search.put(p.name, row.remove(p.name));
-          delete.add(search);
-          info("check data from prev run: " + timer.seconds());
+          delete.put(normalizeKey(search), search);
         }
+        info("check data from prev run: " + timer.seconds());
+      }
 
       int counter = 0;
       MergeBatch mbatch = db.openMergeBatch(t);
       for (Map<String, Object> row : table.getValue()) {
-        if ("Refresh".equals(oldData))
+        if (refresh)
           row.put("_dj_source", ID);
         db.castArray(t, row);
         db.cast(t, row);
@@ -249,20 +252,20 @@ public abstract class AbstractSource extends AbstractMapping<Void> {
         if (counter++ % 1000 == 0)
           info((counter - 1) + " rows processed");
 
-        // successful update: do not delete
-        // move PKs to row to search
-        Map<String, Object> search = new HashMap<>();
-        for (Property p : t.properties.values())
-          if (p.pkpos != null)
-            search.put(p.name, row.get(p.name));
-
-        delete.remove(search);
+        // record is part of this run: do not delete
+        if (refresh) {
+          Map<String, Object> search = new HashMap<>();
+          for (Property p : t.properties.values())
+            if (p.pkpos != null)
+              search.put(p.name, row.get(p.name));
+          delete.remove(normalizeKey(search));
+        }
       }
       mbatch.complete();
       info("merge: " + timer.seconds());
 
       DeleteBatch batch = db.openDeleteBatch(t);
-      for (Map<String, Object> d : delete) {
+      for (Map<String, Object> d : delete.values()) {
         db.cast(t, d);
         batch.delete(d);
       }
@@ -272,6 +275,26 @@ public abstract class AbstractSource extends AbstractMapping<Void> {
     }
 
     return null;
+  }
+
+  /**
+   * PK values read from the DB and PK values of the ETL data can have different Java types for the
+   * same value (e.g. Long from a bigint column vs. Integer from JSON). Normalize numbers so that
+   * keys of the previous run can be matched with the keys of this run
+   */
+  static Map<String, Object> normalizeKey(Map<String, Object> search) {
+    Map<String, Object> res = new HashMap<>();
+    for (Entry<String, Object> e : search.entrySet()) {
+      Object v = e.getValue();
+      if (v instanceof Number n)
+        try {
+          v = new BigDecimal(n.toString()).stripTrailingZeros();
+        } catch (NumberFormatException nanOrInfinity) {
+          // keep as is
+        }
+      res.put(e.getKey(), v);
+    }
+    return res;
   }
 
   /**

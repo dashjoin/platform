@@ -171,6 +171,26 @@ public class KsqlDB extends SQLDatabase {
   }
 
   @Override
+  public void create(Table m, List<Map<String, Object>> objects) throws SQLException {
+    throw new SQLException("Stream tables are read only");
+  }
+
+  @Override
+  public void merge(Table m, List<Map<String, Object>> objects) throws SQLException {
+    throw new SQLException("Stream tables are read only");
+  }
+
+  @Override
+  public void delete(Table s, List<Map<String, Object>> searches) throws SQLException {
+    throw new SQLException("Stream tables are read only");
+  }
+
+  @Override
+  public void delete(Table m) throws SQLException {
+    throw new SQLException("Stream tables are read only");
+  }
+
+  @Override
   public Map<String, Object> connectAndCollectMetadata() throws Exception {
 
     JsonNode res = call("ksql", "LIST TABLES;").get(0);
