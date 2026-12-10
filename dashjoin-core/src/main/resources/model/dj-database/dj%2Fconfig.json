@@ -44,6 +44,14 @@
           "options": "[\"boolean\", \"integer\", \"number\", \"string\", \"date\"]",
           "widget": "select"
         },
+        "dbType": {
+          "ID": "dj/config/Property/dbType",
+          "name": "dbType",
+          "parent": "dj/config/Property",
+          "type": "string",
+          "title": "Database type",
+          "readOnly": true
+        },
         "comment": {
           "ID": "dj/config/Property/comment",
           "name": "comment",
