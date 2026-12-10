@@ -843,4 +843,20 @@ public class DjLintTest {
     Assertions.assertEquals(List.of(Map.of("file", PAGE, "path", "/layout", "rule",
         "unknown-widget", "severity", "error", "message", "unknown widget: tabel")), lint.json());
   }
+
+  @Test
+  public void tableOnlyConfigured() throws Exception {
+    // a table the database does not have (no ID from its metadata): its layout references count,
+    // its metadata is not checked
+    Linter lint = referenceLint();
+    lint.queries = new HashSet<>(Arrays.asList("list", "victims"));
+    lint.record("dj-database", map("{\"ID\": \"dj/northwind\", \"tables\": {\"EVENT\": "
+        + "{\"properties\": {\"id\": {}}, \"instanceLayout\": {\"widget\": \"page\", "
+        + "\"children\": [{\"widget\": \"table\", \"query\": \"victims\"}]}}}}"));
+    lint.finish();
+    Assertions.assertTrue(lint.isUsed("query", "victims"));
+    Assertions.assertEquals(1, lint.findings.size(), all(lint));
+    Assertions.assertTrue(all(lint).contains("dj-query-catalog/list.json"), all(lint));
+  }
+
 }

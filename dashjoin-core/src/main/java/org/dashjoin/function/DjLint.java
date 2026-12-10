@@ -13,6 +13,7 @@ import org.dashjoin.function.lint.Linter;
 import org.dashjoin.function.lint.Rules;
 import org.dashjoin.model.AbstractDatabase;
 import org.dashjoin.model.Table;
+import org.dashjoin.service.PojoDatabase;
 import org.dashjoin.util.Home;
 
 /**
@@ -93,6 +94,10 @@ public class DjLint extends AbstractFunction<Map<String, Object>, Object> {
     for (String folder : FOLDERS)
       records.put(folder, new ArrayList<>(
           expressionService.getData().all(sc, "config", folder, null, null, null, false, null)));
+    // reading dj-database drops the tables the database does not have (e.g. not created yet in
+    // this instance), and with them their layouts: lint the records as configured
+    if (services.getConfig() instanceof PojoDatabase config)
+      records.put("dj-database", new ArrayList<>(config.databasesAsConfigured()));
 
     for (Map<String, Object> setting : records.get("dj-config"))
       if (SETTING.equals(setting.get("ID")) && setting.get("json") instanceof Map<?, ?> value)

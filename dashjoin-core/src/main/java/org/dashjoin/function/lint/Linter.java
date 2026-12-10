@@ -310,14 +310,23 @@ public class Linter {
     if (db.get("tables") instanceof Map<?, ?> tables)
       for (Entry<String, Map<String, Object>> t : ((Map<String, Map<String, Object>>) tables)
           .entrySet()) {
+        // no ID: a table the database does not have (only configured, e.g. its layouts), there is
+        // no metadata to check (like PojoDatabase.cleanDatabase)
+        if (!hasId(t.getValue()))
+          continue;
         String tp = "/tables/" + escape(t.getKey());
         metadata(file, tp, db, db.get("ID"), t.getValue(), t.getKey());
         if (t.getValue() != null && t.getValue().get("properties") instanceof Map<?, ?> columns)
           for (Entry<String, Map<String, Object>> c : ((Map<String, Map<String, Object>>) columns)
               .entrySet())
-            metadata(file, tp + "/properties/" + escape(c.getKey()), db, t.getValue().get("ID"),
-                c.getValue(), c.getKey());
+            if (hasId(c.getValue()))
+              metadata(file, tp + "/properties/" + escape(c.getKey()), db, t.getValue().get("ID"),
+                  c.getValue(), c.getKey());
       }
+  }
+
+  static boolean hasId(Map<String, Object> map) {
+    return map != null && map.containsKey("ID");
   }
 
   void metadata(String file, String path, Map<String, Object> root, Object parentId,

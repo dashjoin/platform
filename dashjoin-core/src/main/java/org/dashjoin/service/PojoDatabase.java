@@ -399,6 +399,17 @@ public class PojoDatabase extends UnionDatabase implements Config {
   }
 
   /**
+   * the dj-database records as configured, without cleanDatabase(): tables and columns the
+   * database does not have (no ID from its metadata) are kept, e.g. for $djLint, which checks their
+   * layouts even if the database is offline or lacks some tables
+   */
+  public List<Map<String, Object>> databasesAsConfigured() throws Exception {
+    QueryMeta info = new QueryMeta();
+    info.query = "dj-database";
+    return super.query(info, null);
+  }
+
+  /**
    * remove tables that might exist in user data but no longer in the DB and on the remaining tables
    * call cleanTable()
    */
