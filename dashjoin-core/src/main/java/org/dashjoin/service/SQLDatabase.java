@@ -1468,7 +1468,8 @@ public class SQLDatabase extends AbstractDatabase {
       for (Property e : tables.get(to).properties.values())
         if (e.ref != null) {
           Table fkSchema = services.getConfig().getSchema(e.ref);
-          if (from.equals(fkSchema.name))
+          // the referenced table might not exist yet
+          if (fkSchema != null && from.equals(fkSchema.name))
             // TODO: support composite keys
             return col(to, e.name);
         }
