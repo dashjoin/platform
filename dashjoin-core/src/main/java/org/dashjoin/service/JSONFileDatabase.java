@@ -483,6 +483,20 @@ public class JSONFileDatabase extends JSONDatabase {
   }
 
   /**
+   * pick good defaults for file extensions, including dj-config settings whose string is an
+   * expression and table / actionTable / mdxeditor actions (map name = actions or legacy
+   * properties, keyed by the button label)
+   */
+  String ext(Table s, Object id, Entry<String, Object> e, String name) {
+    if (s != null && "dj-config".equals(s.name) && "string".equals(e.getKey())
+        && ("on-start".equals(id) || "on-login".equals(id)))
+      return "jsonata";
+    if ("actions".equals(name) || "properties".equals(name))
+      return "jsonata";
+    return ext(e);
+  }
+
+  /**
    * pick good defaults for file extensions
    */
   String ext(Entry<String, Object> e) {
@@ -555,6 +569,21 @@ public class JSONFileDatabase extends JSONDatabase {
         return "jsonata";
       case "onRender":
         return "jsonata";
+      case "onClick":
+        return "jsonata";
+      case "onChange":
+        return "jsonata";
+      case "onCreate":
+        return "jsonata";
+      case "onScan":
+        return "jsonata";
+      case "navigate":
+        return "jsonata";
+      case "options":
+        return "jsonata";
+      // datagrid (table: a list of column names, never externalized)
+      case "columns":
+        return "jsonata";
       case "if":
         return "jsonata";
       case "extraArgs":
@@ -596,7 +625,7 @@ public class JSONFileDatabase extends JSONDatabase {
       names.add(f.getName());
 
     for (int counter = 0; counter < 1000; counter++) {
-      String pointer = field + (counter > 0 ? "-" + counter : "") + "." + ext(e);
+      String pointer = field + (counter > 0 ? "-" + counter : "") + "." + ext(s, id, e, name);
       if (!names.contains(Escape.filename("" + id) + "." + pointer))
         return pointer;
     }
