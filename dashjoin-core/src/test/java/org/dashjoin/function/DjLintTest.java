@@ -859,4 +859,17 @@ public class DjLintTest {
     Assertions.assertTrue(all(lint).contains("dj-query-catalog/list.json"), all(lint));
   }
 
+  @Test
+  public void missingTable() throws Exception {
+    Linter lint = new Linter();
+    lint.tables = new java.util.HashMap<>(Map.of("northwind", Set.of("EMPLOYEES")));
+    lint.record("dj-database", map("{\"ID\": \"dj/northwind\", \"tables\": "
+        + "{\"EMPLOYEES\": {\"ID\": \"dj/northwind/EMPLOYEES\", \"name\": \"EMPLOYEES\", "
+        + "\"parent\": \"dj/northwind\"}, \"EVENT/LOG\": {\"dj-label\": \"${id}\"}}}"));
+    // no metadata for the database (e.g. offline): its tables are not checked
+    lint.record("dj-database", map("{\"ID\": \"dj/offline\", \"tables\": {\"T\": {}}}"));
+    Assertions.assertEquals(List.of(Map.of("file", "model/dj-database/dj/northwind.json", "path",
+        "/tables/EVENT~1LOG", "rule", "missing-table", "severity", "warning", "message",
+        "table EVENT/LOG is configured but database northwind does not have it")), lint.json());
+  }
 }

@@ -147,6 +147,27 @@ public class Rules {
     }
   });
 
+  /**
+   * a table that is configured (layouts, labels, roles, ...) but the database does not have, e.g.
+   * the tables are not created / loaded yet in this instance or the table was renamed. Its pages
+   * fail, and queries used only in its layouts are still checked. Not checked without the
+   * database's metadata (e.g. it is offline)
+   */
+  @SuppressWarnings("unchecked")
+  static final LintRule MISSING_TABLE = LintRule.of("missing-table", WARNING, RECORD, (n, lint) -> {
+    if (!n.folder.equals("dj-database") || lint.tables == null || n.record.get("ID") == null)
+      return;
+    String db = stripDj("" + n.record.get("ID"));
+    Set<String> known = lint.tables.get(db);
+    if (known == null)
+      return;
+    if (n.record.get("tables") instanceof Map<?, ?> tables)
+      for (String table : new TreeSet<>((Set<String>) tables.keySet()))
+        if (!known.contains(table))
+          lint.report(n.file, "/tables/" + Linter.escape(table),
+              "table " + table + " is configured but database " + db + " does not have it");
+  });
+
   // database metadata
 
   static final LintRule NAME_MISMATCH = LintRule.of("name-mismatch", ERROR, METADATA, (n, lint) -> {
@@ -832,9 +853,9 @@ public class Rules {
   /** all rules, in the order they run on a node */
   public static final List<LintRule> ALL = List.of(
       DANGLING_POINTER, UNIT_TEST, NAME_MISMATCH, MISSING_TYPE, PARENT_MISMATCH, ID_NOT_PARENT_NAME,
-      ID_PREFIX, REF_NOT_PK, MISSING_WIDGET, UNKNOWN_WIDGET, DEPRECATED_WIDGET, UNKNOWN_PROPERTY,
-      DEPRECATED_PROPERTY, QUERY_IGNORED, URL_NOT_STRING, WRONG_TYPE, INVALID_VALUE, UNKNOWN_TABLE,
-      UNKNOWN_COLUMN, FORM_NOT_OBJECT, UNKNOWN_INPUT, MISSING_OPTIONS, OPTIONS_NOT_SELECT,
+      ID_PREFIX, REF_NOT_PK, MISSING_TABLE, MISSING_WIDGET, UNKNOWN_WIDGET, DEPRECATED_WIDGET,
+      UNKNOWN_PROPERTY, DEPRECATED_PROPERTY, QUERY_IGNORED, URL_NOT_STRING, WRONG_TYPE,
+      INVALID_VALUE, UNKNOWN_TABLE, UNKNOWN_COLUMN, FORM_NOT_OBJECT, UNKNOWN_INPUT, MISSING_OPTIONS, OPTIONS_NOT_SELECT,
       FILE_SETTING, INVALID_PATTERN, REQUIRED_NOT_A_PROPERTY, UNKNOWN_FORM_PROPERTY,
       DEPRECATED_FORM_PROPERTY,
       EMPTY_EXPRESSION, EXPRESSION_SYNTAX, EXPRESSION_RUN, UNKNOWN_REFERENCE, WRITE_QUERY_IN_WIDGET,
