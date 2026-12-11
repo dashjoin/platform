@@ -17,8 +17,10 @@ Any primary or foreign key displays a link to the corresponding record page, usi
 Second, the page shows a form for creating a new table record. The form is configured using the table metadata the system collected from the database.
 In case you are a system administrator, you will see two more sections, "Column Metadata" and "Table Metadata", which are explained in the section on data definition operations below.
 
-The column filters use the following syntax: a plain value matches equal values, `~ text` matches values containing the text (ignoring case),
-and `> x`, `>= x`, `< x`, `<= x`, `<> x` compare values.
+The column filters use the following syntax: on text columns, a plain value matches values containing it (ignoring case);
+on numbers, dates, keys and choices, it matches equal values. `Ber*` and `B?rlin` use wildcards (`*` any characters, `?` one character, ignoring case),
+`=Berlin` matches exactly, and `>5`, `>=5`, `<5`, `<=5`, `<>x` compare values (the space after the operator is optional). `~ text` (contains) still works.
+Database tables run all filters on the server, together with sorting and paging.
 
 ### Default Visualization of Records
 

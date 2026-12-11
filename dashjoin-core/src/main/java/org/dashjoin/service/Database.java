@@ -1,7 +1,9 @@
 package org.dashjoin.service;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import org.dashjoin.model.ColumnFilter;
 import org.dashjoin.model.Property;
 import org.dashjoin.model.QueryMeta;
 import org.dashjoin.model.Table;
@@ -67,6 +69,38 @@ public interface Database {
    */
   public List<Map<String, Object>> all(Table s, Integer offset, Integer limit, String sort,
       boolean descending, Map<String, Object> arguments) throws Exception;
+
+  /**
+   * all with filters other than equality (see ColumnFilter). This default reads all matches of the
+   * arguments and applies the filters, offset and limit here; databases that can filter themselves
+   * (SQL) override it.
+   */
+  default public List<Map<String, Object>> all(Table s, Integer offset, Integer limit, String sort,
+      boolean descending, Map<String, Object> arguments, List<ColumnFilter> filters)
+      throws Exception {
+    if (filters == null || filters.isEmpty())
+      return all(s, offset, limit, sort, descending, arguments);
+    List<Map<String, Object>> res = new ArrayList<>();
+    int skip = offset == null ? 0 : offset;
+    for (Map<String, Object> row : all(s, null, null, sort, descending, arguments)) {
+      boolean ok = true;
+      for (ColumnFilter f : filters)
+        if (!f.matches(row.get(f.column))) {
+          ok = false;
+          break;
+        }
+      if (!ok)
+        continue;
+      if (skip > 0) {
+        skip--;
+        continue;
+      }
+      res.add(row);
+      if (limit != null && res.size() >= limit)
+        break;
+    }
+    return res;
+  }
 
   /**
    * generates ad hoc analytics queries without having to rely on the query editor

@@ -5,6 +5,7 @@ import java.security.Principal;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
+import org.dashjoin.model.ColumnFilter;
 import org.dashjoin.model.AbstractDatabase;
 import org.dashjoin.model.Property;
 import org.dashjoin.model.Table;
@@ -265,6 +266,52 @@ public class DBTest {
     Assertions.assertEquals(2, x.size());
     x = db.all(sc, "junit", toID("EMP"), 0, 10, toID("NAME"), true, MapUtil.of(idRead(), toID(1)));
     Assertions.assertEquals(1, x.size());
+  }
+
+  @Test
+  public void testAllFilter() throws Exception {
+    SecurityContext sc = Mockito.mock(SecurityContext.class);
+    Mockito.when(sc.isUserInRole(ArgumentMatchers.anyString())).thenReturn(true);
+    String name = toID("NAME");
+    // LIKE ignores case, * and ? are wildcards
+    List<Map<String, Object>> x = db.all(sc, "junit", toID("EMP"), 0, 10, null, false, null,
+        List.of(new ColumnFilter(name, ColumnFilter.Op.LIKE, "M*")));
+    Assertions.assertEquals(1, x.size());
+    Assertions.assertEquals("mike", x.get(0).get(name));
+    x = db.all(sc, "junit", toID("EMP"), 0, 10, null, false, null,
+        List.of(new ColumnFilter(name, ColumnFilter.Op.LIKE, "*O*")));
+    Assertions.assertEquals(1, x.size());
+    Assertions.assertEquals("joe", x.get(0).get(name));
+    x = db.all(sc, "junit", toID("EMP"), 0, 10, null, false, null,
+        List.of(new ColumnFilter(name, ColumnFilter.Op.LIKE, "j?e")));
+    Assertions.assertEquals(1, x.size());
+    // wildcards only: % and _ match themselves
+    x = db.all(sc, "junit", toID("EMP"), 0, 10, null, false, null,
+        List.of(new ColumnFilter(name, ColumnFilter.Op.LIKE, "%")));
+    Assertions.assertEquals(0, x.size());
+    // compare, combined with equality arguments
+    x = db.all(sc, "junit", toID("EMP"), 0, 10, null, false, null,
+        List.of(new ColumnFilter(name, ColumnFilter.Op.GREATER, "k")));
+    Assertions.assertEquals(1, x.size());
+    Assertions.assertEquals("mike", x.get(0).get(name));
+    x = db.all(sc, "junit", toID("EMP"), 0, 10, null, false, null,
+        List.of(new ColumnFilter(name, ColumnFilter.Op.NOT_EQUALS, "mike")));
+    Assertions.assertEquals(1, x.size());
+    Assertions.assertEquals("joe", x.get(0).get(name));
+    x = db.all(sc, "junit", toID("EMP"), 0, 10, null, false, MapUtil.of(name, "mike"),
+        List.of(new ColumnFilter(name, ColumnFilter.Op.SMALLER_EQUAL, "joe")));
+    Assertions.assertEquals(0, x.size());
+    // paging after filtering
+    x = db.all(sc, "junit", toID("EMP"), 1, 10, toID("NAME"), false, null,
+        List.of(new ColumnFilter(name, ColumnFilter.Op.LIKE, "*")));
+    Assertions.assertEquals(1, x.size());
+    Assertions.assertEquals("mike", x.get(0).get(name));
+    // REST form
+    x = db.getall(sc, "junit", toID("EMP"), 0, 10, null, false, null,
+        "[{\"column\": \"" + name + "\", \"op\": \"GREATER_EQUAL\", \"value\": \"mike\"}]");
+    Assertions.assertEquals(1, x.size());
+    Assertions.assertThrows(Exception.class, () -> db.all(sc, "junit", toID("EMP"), 0, 10, null,
+        false, null, List.of(new ColumnFilter("NOPE", ColumnFilter.Op.LIKE, "x"))));
   }
 
   @Test

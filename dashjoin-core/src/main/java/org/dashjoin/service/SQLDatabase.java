@@ -48,6 +48,7 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import org.apache.commons.dbcp2.BasicDataSource;
 import org.dashjoin.model.AbstractDatabase;
+import org.dashjoin.model.ColumnFilter;
 import org.dashjoin.model.Property;
 import org.dashjoin.model.QueryMeta;
 import org.dashjoin.model.Table;
@@ -741,7 +742,74 @@ public class SQLDatabase extends AbstractDatabase {
   @Override
   public List<Map<String, Object>> all(Table s, Integer offset, Integer limit, String sort,
       boolean descending, Map<String, Object> arguments) throws Exception {
-    return readInternal(s, offset, limit, sort, descending, arguments);
+    return readInternal(s, offset, limit, sort, descending, arguments, null);
+  }
+
+  @Override
+  public List<Map<String, Object>> all(Table s, Integer offset, Integer limit, String sort,
+      boolean descending, Map<String, Object> arguments, List<ColumnFilter> filters)
+      throws Exception {
+    return readInternal(s, offset, limit, sort, descending, arguments, filters);
+  }
+
+  /**
+   * a column as text (for LIKE on columns that are no strings)
+   */
+  String castToText(String col) {
+    if (url.startsWith("jdbc:mariadb:") || url.startsWith("jdbc:mysql:"))
+      return "cast(" + col + " as char)";
+    if (url.startsWith("jdbc:jtds:") || url.startsWith("jdbc:sqlserver"))
+      return "cast(" + col + " as nvarchar(max))";
+    if (url.startsWith("jdbc:oracle:"))
+      return "to_char(" + col + ")";
+    if (url.startsWith("jdbc:db2:"))
+      return "cast(" + col + " as varchar(4000))";
+    if (url.startsWith("jdbc:sqlite"))
+      return "cast(" + col + " as text)";
+    return "cast(" + col + " as varchar)";
+  }
+
+  /**
+   * the SQL condition of a filter; adds its parameter to args
+   */
+  String condition(Table s, ColumnFilter f, List<Object> args) throws SQLException {
+    Property prop = s.properties == null ? null : s.properties.get(f.column);
+    if (prop == null || f.op == null || f.value == null)
+      throw new SQLException("Invalid filter: " + f);
+    String col = q(f.column);
+    switch (f.op) {
+      case LIKE:
+        if (!"string".equals(prop.type))
+          col = castToText(col);
+        String pattern = ColumnFilter.sqlPattern(f.value.toString());
+        if (supportsIlike()) {
+          args.add(pattern);
+          return col + " ILIKE ? ESCAPE '!'";
+        }
+        if (likeIsCaseSensitive()) {
+          args.add(pattern.toUpperCase());
+          return "upper(" + col + ") LIKE ? ESCAPE '!'";
+        }
+        args.add(pattern);
+        return col + " LIKE ? ESCAPE '!'";
+      case NOT_EQUALS:
+        args.add(f.value);
+        return col + " <> ?";
+      case GREATER:
+        args.add(f.value);
+        return col + " > ?";
+      case GREATER_EQUAL:
+        args.add(f.value);
+        return col + " >= ?";
+      case SMALLER:
+        args.add(f.value);
+        return col + " < ?";
+      case SMALLER_EQUAL:
+        args.add(f.value);
+        return col + " <= ?";
+      default:
+        throw new SQLException("Invalid filter: " + f);
+    }
   }
 
   @Override
@@ -1160,7 +1228,7 @@ public class SQLDatabase extends AbstractDatabase {
 
   @Override
   public Map<String, Object> read(Table s, Map<String, Object> search) throws SQLException {
-    List<Map<String, Object>> res = readInternal(s, null, null, null, false, search);
+    List<Map<String, Object>> res = readInternal(s, null, null, null, false, search, null);
     if (res.isEmpty())
       return null;
     else
@@ -1168,7 +1236,8 @@ public class SQLDatabase extends AbstractDatabase {
   }
 
   List<Map<String, Object>> readInternal(Table s, Integer offset, Integer limit, String sort,
-      boolean descending, Map<String, Object> search) throws SQLException {
+      boolean descending, Map<String, Object> search, List<ColumnFilter> filters)
+      throws SQLException {
     Integer timeout = services.getConfig().getAllTimeoutMs();
     List<Map<String, Object>> ret = new ArrayList<>();
     try (Connection con = getConnection()) {
@@ -1212,6 +1281,13 @@ public class SQLDatabase extends AbstractDatabase {
           }
         }
         select = select.substring(0, select.length() - "and ".length());
+      }
+      if (filters != null && !filters.isEmpty()) {
+        List<String> conds = new ArrayList<>();
+        for (ColumnFilter f : filters)
+          conds.add(condition(s, f, args));
+        select = select + (search != null && !search.isEmpty() ? " and " : " where ")
+            + String.join(" and ", conds);
       }
       if (sort != null)
         select = select + " order by " + q(sort) + (descending ? " desc" : "");

@@ -19,6 +19,7 @@ import org.dashjoin.function.AbstractDatabaseTrigger;
 import org.dashjoin.function.AbstractFunction;
 import org.dashjoin.function.Function;
 import org.dashjoin.model.AbstractDatabase;
+import org.dashjoin.model.ColumnFilter;
 import org.dashjoin.model.Property;
 import org.dashjoin.model.QueryMeta;
 import org.dashjoin.model.Table;
@@ -432,13 +433,53 @@ public class Data {
           example = "EMPLOYEES") @PathParam("table") String table,
       @QueryParam("offset") Integer offset, @QueryParam("limit") Integer limit,
       @QueryParam("sort") String sort, @QueryParam("descending") boolean descending,
+      @Parameter(
+          description = "optional JSON array of conditions other than equality, e.g. [{\"column\": \"NAME\", \"op\": \"LIKE\", \"value\": \"Ber*\"}]; op is LIKE (ignores case, wildcards * and ?), NOT_EQUALS, GREATER, GREATER_EQUAL, SMALLER or SMALLER_EQUAL") @QueryParam("filter") String filter,
       Map<String, Object> arguments) throws Exception {
+    return all(sc, database, table, offset, limit, sort, descending, arguments, filters(filter));
+  }
+
+  /**
+   * all without filters
+   */
+  public List<Map<String, Object>> all(SecurityContext sc, String database, String table,
+      Integer offset, Integer limit, String sort, boolean descending,
+      Map<String, Object> arguments) throws Exception {
+    return all(sc, database, table, offset, limit, sort, descending, arguments, null);
+  }
+
+  /**
+   * all: the arguments (column equalities) and filters (other conditions, see ColumnFilter) must
+   * all match
+   */
+  public List<Map<String, Object>> all(SecurityContext sc, String database, String table,
+      Integer offset, Integer limit, String sort, boolean descending,
+      Map<String, Object> arguments, List<ColumnFilter> filters) throws Exception {
     AbstractDatabase db = services.getConfig().getDatabase(dj(database));
     Table m = db.table(table);
     ACLContainerRequestFilter.check(sc, db, m);
     db.cast(m, arguments);
+    if (filters != null)
+      for (ColumnFilter f : filters) {
+        Property p = m.properties == null ? null : m.properties.get(f.column);
+        if (p == null || f.op == null)
+          throw new IllegalArgumentException("Invalid filter: " + f);
+        // LIKE compares text; the others compare values of the column's type
+        if (f.op != ColumnFilter.Op.LIKE)
+          f.value = db.cast(p, f.value);
+      }
     return db.all(m, offset, limit, sort, descending,
-        ACLContainerRequestFilter.tenantFilter(sc, m, arguments));
+        ACLContainerRequestFilter.tenantFilter(sc, m, arguments), filters);
+  }
+
+  /**
+   * the JSON filter parameter of all / getall
+   */
+  List<ColumnFilter> filters(String filter) throws Exception {
+    if (filter == null || filter.isBlank())
+      return null;
+    return om.readValue(filter,
+        om.getTypeFactory().constructCollectionType(List.class, ColumnFilter.class));
   }
 
   // "Get all" as GET method. Enables browser cache.
@@ -454,9 +495,21 @@ public class Data {
           example = "EMPLOYEES") @PathParam("table") String table,
       @QueryParam("offset") Integer offset, @QueryParam("limit") Integer limit,
       @QueryParam("sort") String sort, @QueryParam("descending") boolean descending,
-      @QueryParam("arguments") String argStr) throws Exception {
+      @QueryParam("arguments") String argStr,
+      @Parameter(
+          description = "optional JSON array of conditions other than equality (see POST all)") @QueryParam("filter") String filter)
+      throws Exception {
     Map<String, Object> arguments = argStr == null ? null : JSONDatabase.fromJsonString(argStr);
-    return all(sc, database, table, offset, limit, sort, descending, arguments);
+    return all(sc, database, table, offset, limit, sort, descending, arguments, filters(filter));
+  }
+
+  /**
+   * getall without filters
+   */
+  public List<Map<String, Object>> getall(SecurityContext sc, String database, String table,
+      Integer offset, Integer limit, String sort, boolean descending, String argStr)
+      throws Exception {
+    return getall(sc, database, table, offset, limit, sort, descending, argStr, null);
   }
 
   /**
