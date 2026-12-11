@@ -42,4 +42,15 @@ public class ColumnFilterTest {
     Assertions.assertTrue(m(Op.NOT_EQUALS, "USA", "Germany"));
     Assertions.assertFalse(m(Op.NOT_EQUALS, "USA", null));
   }
+
+  @Test
+  public void testInAndLabel() {
+    Assertions.assertTrue(m(Op.IN, List.of(1, 2), 2L));
+    Assertions.assertFalse(m(Op.IN, List.of(), 2));
+    ColumnFilter f = new ColumnFilter("ID", Op.LIKE, "*smith*");
+    f.label = true;
+    f.labelTemplate = "${LAST}, ${FIRST}";
+    Assertions.assertTrue(f.matchesRow(java.util.Map.of("ID", 1, "LAST", "Smith", "FIRST", "Ann")));
+    Assertions.assertFalse(f.matchesRow(java.util.Map.of("ID", 1, "LAST", "Jones", "FIRST", "Ann")));
+  }
 }

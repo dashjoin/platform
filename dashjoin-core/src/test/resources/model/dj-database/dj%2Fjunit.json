@@ -55,6 +55,13 @@
 				"authenticated": "dev-project"
 			}
 		},
+		"NODE": {
+			"ID": "dj/junit/NODE",
+			"parent": "dj/junit",
+			"name": "NODE",
+			"type": "object",
+			"dj-label": "Node ${ID}"
+		},
 		"ARR": {
 			"properties": {
 				"KIDS": {

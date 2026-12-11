@@ -85,6 +85,8 @@ public class Template {
     if (vars.size() == 1 && ("${" + vars.get(0) + "}").equals(template))
       return "cast(" + db.q(vars.get(0)) + " as " + asType + ")";
 
+    // the template's text becomes SQL string literals
+    template = template.replace("'", "''");
     Map<String, Object> values = new HashMap<>();
     if (db.url.startsWith("jdbc:sqlite:")) {
       for (String var : vars)

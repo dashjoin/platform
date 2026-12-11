@@ -770,6 +770,22 @@ public class SQLDatabase extends AbstractDatabase {
   }
 
   /**
+   * expr matches the SQL pattern (escape character '!'), ignoring case
+   */
+  String like(String expr, String pattern, List<Object> args) {
+    if (supportsIlike()) {
+      args.add(pattern);
+      return expr + " ILIKE ? ESCAPE '!'";
+    }
+    if (likeIsCaseSensitive()) {
+      args.add(pattern.toUpperCase());
+      return "upper(" + expr + ") LIKE ? ESCAPE '!'";
+    }
+    args.add(pattern);
+    return expr + " LIKE ? ESCAPE '!'";
+  }
+
+  /**
    * the SQL condition of a filter; adds its parameter to args
    */
   String condition(Table s, ColumnFilter f, List<Object> args) throws SQLException {
@@ -779,19 +795,26 @@ public class SQLDatabase extends AbstractDatabase {
     String col = q(f.column);
     switch (f.op) {
       case LIKE:
+        String pattern = ColumnFilter.sqlPattern(f.value.toString());
+        if (f.label && f.refTable != null) {
+          // the referenced record's label: the keys whose label matches
+          String ref = q(f.refColumn);
+          return col + " IN (select " + ref + " from " + schema() + q(f.refTable.name) + " where "
+              + like(Template.sql(this, ref, f.labelTemplate), pattern, args) + ")";
+        }
+        if (f.label && f.labelTemplate != null)
+          // the record's own label
+          return like(Template.sql(this, col, f.labelTemplate), pattern, args);
         if (!"string".equals(prop.type))
           col = castToText(col);
-        String pattern = ColumnFilter.sqlPattern(f.value.toString());
-        if (supportsIlike()) {
-          args.add(pattern);
-          return col + " ILIKE ? ESCAPE '!'";
-        }
-        if (likeIsCaseSensitive()) {
-          args.add(pattern.toUpperCase());
-          return "upper(" + col + ") LIKE ? ESCAPE '!'";
-        }
-        args.add(pattern);
-        return col + " LIKE ? ESCAPE '!'";
+        return like(col, pattern, args);
+      case IN:
+        List<?> values = f.value instanceof List ? (List<?>) f.value : List.of(f.value);
+        if (values.isEmpty())
+          return "1=0";
+        args.addAll(values);
+        return col + " IN (" + String.join(", ", java.util.Collections.nCopies(values.size(), "?"))
+            + ")";
       case NOT_EQUALS:
         args.add(f.value);
         return col + " <> ?";

@@ -85,7 +85,7 @@ public interface Database {
     for (Map<String, Object> row : all(s, null, null, sort, descending, arguments)) {
       boolean ok = true;
       for (ColumnFilter f : filters)
-        if (!f.matches(row.get(f.column))) {
+        if (!f.matchesRow(row)) {
           ok = false;
           break;
         }

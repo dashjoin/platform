@@ -20,6 +20,8 @@ In case you are a system administrator, you will see two more sections, "Column 
 The column filters use the following syntax: on text columns, a plain value matches values containing it (ignoring case);
 on numbers, dates, keys and choices, it matches equal values. `Ber*` and `B?rlin` use wildcards (`*` any characters, `?` one character, ignoring case),
 `=Berlin` matches exactly, and `>5`, `>=5`, `<5`, `<=5`, `<>x` compare values (the space after the operator is optional). `~ text` (contains) still works.
+Columns that show a record label instead of their key (a foreign key, or the first key column of a table with a `dj-label`) match values and patterns against the label,
+e.g. `ernst` finds the customer "Ernst Handel"; `=ERNSH` and comparisons still apply to the key.
 Database tables run all filters on the server, together with sorting and paging.
 
 ### Default Visualization of Records

@@ -301,17 +301,34 @@ public class DBTest {
     x = db.all(sc, "junit", toID("EMP"), 0, 10, null, false, MapUtil.of(name, "mike"),
         List.of(new ColumnFilter(name, ColumnFilter.Op.SMALLER_EQUAL, "joe")));
     Assertions.assertEquals(0, x.size());
-    // paging after filtering
-    x = db.all(sc, "junit", toID("EMP"), 1, 10, toID("NAME"), false, null,
+    // paging after filtering (not every database sorts, e.g. MongoDB: the pages hold both rows)
+    List<Map<String, Object>> first = db.all(sc, "junit", toID("EMP"), 0, 1, null, false, null,
         List.of(new ColumnFilter(name, ColumnFilter.Op.LIKE, "*")));
+    x = db.all(sc, "junit", toID("EMP"), 1, 10, null, false, null,
+        List.of(new ColumnFilter(name, ColumnFilter.Op.LIKE, "*")));
+    Assertions.assertEquals(1, first.size());
     Assertions.assertEquals(1, x.size());
-    Assertions.assertEquals("mike", x.get(0).get(name));
+    Assertions.assertEquals(java.util.Set.of("mike", "joe"),
+        java.util.Set.of(first.get(0).get(name), x.get(0).get(name)));
     // REST form
     x = db.getall(sc, "junit", toID("EMP"), 0, 10, null, false, null,
         "[{\"column\": \"" + name + "\", \"op\": \"GREATER_EQUAL\", \"value\": \"mike\"}]");
     Assertions.assertEquals(1, x.size());
     Assertions.assertThrows(Exception.class, () -> db.all(sc, "junit", toID("EMP"), 0, 10, null,
         false, null, List.of(new ColumnFilter("NOPE", ColumnFilter.Op.LIKE, "x"))));
+  }
+
+  @Test
+  public void testAllFilterIn() throws Exception {
+    SecurityContext sc = Mockito.mock(SecurityContext.class);
+    Mockito.when(sc.isUserInRole(ArgumentMatchers.anyString())).thenReturn(true);
+    List<Map<String, Object>> x = db.all(sc, "junit", toID("EMP"), 0, 10, null, false, null,
+        List.of(new ColumnFilter(idRead(), ColumnFilter.Op.IN, List.of("2", 3))));
+    Assertions.assertEquals(1, x.size());
+    Assertions.assertEquals("joe", x.get(0).get(toID("NAME")));
+    x = db.all(sc, "junit", toID("EMP"), 0, 10, null, false, null,
+        List.of(new ColumnFilter(idRead(), ColumnFilter.Op.IN, List.of())));
+    Assertions.assertEquals(0, x.size());
   }
 
   @Test

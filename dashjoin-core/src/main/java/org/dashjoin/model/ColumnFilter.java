@@ -3,6 +3,8 @@ package org.dashjoin.model;
 import java.util.Collection;
 import java.util.Map;
 import java.util.regex.Pattern;
+import org.dashjoin.util.Template;
+import com.fasterxml.jackson.annotation.JsonIgnore;
 import com.fasterxml.jackson.databind.ObjectMapper;
 
 /**
@@ -10,17 +12,44 @@ import com.fasterxml.jackson.databind.ObjectMapper;
  * Database.all): the table filters of the UI, e.g. "Ber*" (LIKE), "> 5" (GREATER).
  *
  * LIKE ignores case; its value uses * (any characters) and ? (one character) as wildcards, all
- * other characters match themselves. A filter never matches null.
+ * other characters match themselves. IN: the value is a list. A filter never matches null.
+ *
+ * label: a LIKE on a key column matches what the column shows - the record's dj-label (the first
+ * key column of a table with a dj-label), or the referenced record's dj-label (a foreign key).
+ * Data.all resolves it: labelTemplate (own label), refTable / refColumn (a foreign key whose
+ * table the database can join), or an IN with the matching keys; without a dj-label it is a plain
+ * LIKE on the key.
  */
 public class ColumnFilter {
 
   public enum Op {
-    LIKE, NOT_EQUALS, GREATER, GREATER_EQUAL, SMALLER, SMALLER_EQUAL
+    LIKE, NOT_EQUALS, GREATER, GREATER_EQUAL, SMALLER, SMALLER_EQUAL, IN
   }
 
   public String column;
   public Op op;
   public Object value;
+
+  /** LIKE: match the label the column shows (see above) */
+  public boolean label;
+
+  /**
+   * the label is this column of the labelled table, when that table has no dj-label (the UI's
+   * "label-columns" setting); ignored unless it is a column of that table
+   */
+  public String labelColumn;
+
+  /** resolved label: the table's dj-label, filled from the row */
+  @JsonIgnore
+  public String labelTemplate;
+
+  /** resolved label of a foreign key: the referenced table (same database) */
+  @JsonIgnore
+  public Table refTable;
+
+  /** resolved label of a foreign key: the referenced column */
+  @JsonIgnore
+  public String refColumn;
 
   public ColumnFilter() {}
 
@@ -108,12 +137,33 @@ public class ColumnFilter {
   }
 
   /**
-   * does the value of a row match (used by databases that cannot filter themselves)
+   * does a row match (used by databases that cannot filter themselves); a label filter needs
+   * labelTemplate here (Data.all turns foreign key labels into IN)
+   */
+  public boolean matchesRow(Map<String, Object> row) {
+    if (label && labelTemplate != null) {
+      if (row.get(column) == null)
+        return false;
+      return matches(Template.replace(labelTemplate, row));
+    }
+    return matches(row.get(column));
+  }
+
+  /**
+   * does a value match
    */
   public boolean matches(Object v) {
     if (v == null || value == null)
       return false;
     switch (op) {
+      case IN:
+        if (value instanceof Collection) {
+          for (Object i : (Collection<?>) value)
+            if (i != null && compare(v, i) == 0)
+              return true;
+          return false;
+        }
+        return compare(v, value) == 0;
       case LIKE:
         if (pattern == null)
           pattern = regex(value.toString());

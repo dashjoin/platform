@@ -5,6 +5,8 @@ import static org.dashjoin.service.ACLContainerRequestFilter.Operation.DELETE_RO
 import static org.dashjoin.service.ACLContainerRequestFilter.Operation.UPDATE_ROW;
 import java.security.Principal;
 import java.util.ArrayList;
+import java.util.LinkedHashSet;
+import java.util.Set;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.Comparator;
@@ -465,11 +467,94 @@ public class Data {
         if (p == null || f.op == null)
           throw new IllegalArgumentException("Invalid filter: " + f);
         // LIKE compares text; the others compare values of the column's type
-        if (f.op != ColumnFilter.Op.LIKE)
+        if (f.op == ColumnFilter.Op.IN && f.value instanceof List) {
+          List<Object> cast = new ArrayList<>();
+          for (Object v : (List<?>) f.value)
+            cast.add(db.cast(p, v));
+          f.value = cast;
+        } else if (f.op != ColumnFilter.Op.LIKE)
           f.value = db.cast(p, f.value);
+        if (f.label)
+          resolveLabel(sc, db, m, p, f);
       }
     return db.all(m, offset, limit, sort, descending,
         ACLContainerRequestFilter.tenantFilter(sc, m, arguments), filters);
+  }
+
+  /**
+   * a label filter matches at most this many records of a referenced table in another database
+   * (its keys are passed on as IN)
+   */
+  static final int LABEL_KEYS = 1000;
+
+  /**
+   * a LIKE on what a key column shows (ColumnFilter.label): the table's dj-label for its first key
+   * column, the referenced table's dj-label for a foreign key - joined in the database where it
+   * can, else turned into an IN with the matching keys; without a (readable) dj-label it stays a
+   * LIKE on the key
+   */
+  void resolveLabel(SecurityContext sc, AbstractDatabase db, Table m, Property p, ColumnFilter f)
+      throws Exception {
+    f.label = false;
+    if (f.op != ColumnFilter.Op.LIKE)
+      return;
+    if (p.ref != null) {
+      String[] target;
+      AbstractDatabase refDb;
+      Table refTable;
+      try {
+        target = Escape.parseColumnID(p.ref);
+        refDb = services.getConfig().getDatabase("dj/" + target[1]);
+        refTable = refDb.table(target[2]);
+        ACLContainerRequestFilter.check(sc, refDb, refTable);
+      } catch (Exception e) {
+        // no such table or no access: the key
+        return;
+      }
+      String template = labelTemplate(refTable, f.labelColumn);
+      if (template == null)
+        return;
+      if (refDb.ID != null && refDb.ID.equals(db.ID) && db instanceof SQLDatabase
+          && !ACLContainerRequestFilter.hasTenantFilter(sc, refTable)) {
+        f.label = true;
+        f.refTable = refTable;
+        f.refColumn = target[3];
+        f.labelTemplate = template;
+        return;
+      }
+      // another database: the keys of the records whose label matches
+      ColumnFilter own = new ColumnFilter(target[3], ColumnFilter.Op.LIKE, f.value);
+      own.label = true;
+      own.labelColumn = f.labelColumn;
+      Set<Object> keys = new LinkedHashSet<>();
+      for (Map<String, Object> row : all(sc, target[1], target[2], null, LABEL_KEYS, null, false,
+          null, List.of(own)))
+        if (row.get(target[3]) != null)
+          keys.add(row.get(target[3]));
+      f.op = ColumnFilter.Op.IN;
+      List<Object> cast = new ArrayList<>();
+      for (Object k : keys)
+        cast.add(db.cast(p, k));
+      f.value = cast;
+      return;
+    }
+    String template = labelTemplate(m, f.labelColumn);
+    if (Integer.valueOf(0).equals(p.pkpos) && template != null) {
+      f.label = true;
+      f.labelTemplate = template;
+    }
+  }
+
+  /**
+   * the label of the table's records: its dj-label, else the column the UI labels it by (if the
+   * table has it), else null
+   */
+  static String labelTemplate(Table t, String labelColumn) {
+    if (t.djLabel != null)
+      return t.djLabel;
+    if (labelColumn != null && t.properties != null && t.properties.containsKey(labelColumn))
+      return "${" + labelColumn + "}";
+    return null;
   }
 
   /**
