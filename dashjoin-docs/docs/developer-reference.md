@@ -592,6 +592,95 @@ This sample data is used to edit the mapping.
 Note that Receive always appends the new data like the Ignore mode in the ETL case. The difference is that there
 is no expression that fetches data. Instead, the data is passed via the API call.
 
+## Running Functions as Jobs
+
+A function that runs for minutes or hours, like a large ETL or an Invoke function that runs thousands of queries,
+should not run inside a browser request: proxies end such a request after a timeout (often with HTTP 524),
+and the user cannot stop it. Run it as a job instead. A job runs in the background and the call returns right away.
+
+The "Run" button on the function page and the "Run" action of the function table start the function as a job.
+In an expression, `$startJob(function, argument?)` does the same:
+
+```
+$startJob('import')
+```
+
+The rules for jobs:
+
+* Only one job per function runs at a time. Starting a function again while its job is queued or running fails
+  with "Function import is already running"
+* The job runs with the identity and roles of the user who started it, so the function's roles and row-level security
+  apply as they would for `$call`
+* The function records its progress: start, end and status ("running...", "success", "cancelled by user" or the error).
+  The function page and `$jobs()` show it
+* `$call` still runs a function directly within the request, as before. Calling an ETL with `$call` while that ETL
+  runs as a job fails, so that two loads do not write the same tables at the same time
+* A function called from a job, for instance an ETL called by an Invoke function, runs in the same job:
+  cancelling the job cancels both
+
+### Cancelling a Job
+
+The "Cancel" button on the function page and the "Cancel" action of the function table cancel a running job.
+In an expression, use `$cancelJob('import')`. It returns false if the function is not running.
+Only the user who started the job and admins can cancel it.
+
+Cancelling does not abort the job immediately. The job ends at its next check point:
+
+* every call of a platform function like `$query`, `$read` or `$saveTable`
+* `$jobProgress`
+* every row an ETL writes, every item of a foreach ETL, and between the gather, mapping and save steps
+
+Everything written before the cancel stays in the database. A cancelled ETL with the "Refresh" mode skips its delete step,
+so a partial load does not delete records that the full load would have kept. The "Delete All" mode empties the tables
+before it loads, so after a cancel the tables hold only the records loaded so far.
+A job that spends a long time in a single call, for instance one slow HTTP request or SQL query, notices
+the cancel only after that call returns.
+
+### Reporting Progress from JSONata
+
+An ETL reports its progress by itself. In a long loop of an Invoke function, call `$jobProgress(status)`:
+it records the status and is a check point at which the job can be cancelled. Outside a job, it does nothing.
+
+```
+$map($ids, function($id, $i) {(
+  $jobProgress('order ' & $i & ' of ' & $count($ids));
+  $read('northwind', 'ORDERS', $id)
+)})
+```
+
+To keep the writes to the function catalog low, a status is recorded at most every 10 seconds per function
+(see DASHJOIN_FUNCTION_STATUS_INTERVAL in [Environment](installation.md#environment)). Start, end and the final status
+are always recorded.
+
+Note the difference to `$progress`: `$progress` shows a message to the user waiting for a browser request,
+`$jobProgress` records the status of a background job.
+
+### Starting and Monitoring Jobs from a Page
+
+A page starts a job with a button and shows its state in a container with a `redrawInterval`, which reads the data again
+every few seconds:
+
+```
+{
+  "widget": "container",
+  "redrawInterval": 5,
+  "children": [
+    {
+      "widget": "button",
+      "text": "Import",
+      "onClick": "$startJob('import')"
+    },
+    {
+      "widget": "display",
+      "display": "$read('config', 'dj-function', 'import').{'start': start, 'end': end, 'status': status}"
+    }
+  ]
+}
+```
+
+`$jobs()` lists the queued and running jobs with name, function, user, started, state (queued or running),
+cancelling and status. Non-admins see only their own jobs.
+
 ## Scheduling
 
 Functions can be scheduled to run periodically. Using Dashjoin Studio, you can either set an interval or a cron schedule.
@@ -599,6 +688,8 @@ Use cron if your jobs should run based on a calendar, every weeknight at 2am, fo
 simple schedules like: run every hour.
 
 When a function is run by the scheduler, it uses the role "scheduler". Therefore, make sure that the function roles include this role.
+A scheduled run is a [job](#running-functions-as-jobs): it records its progress and can be cancelled. If the previous run
+of the function is still active when the next one is due, the next run is skipped.
 Consider the following example that runs an invoke function every hour (note that the function is run without input parameter):
 
 ```

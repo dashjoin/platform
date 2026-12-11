@@ -232,6 +232,8 @@ A Dashjoin instance can be configured using the following environment variables:
 * DASHJOIN_WEBDAV_ROOTS: comma-separated top-level folders accessible through WebDAV, relative to DASHJOIN_HOME (defaults to "upload"). Set to "." to expose the entire home directory. Applies to all WebDAV roles, including admins.
 * DASHJOIN_ONSTART: If a on-start expression is defined (see system configuration), this expression gets passed the string value {"onStart": VALUE}
 * DASHJOIN_WEBROOT: path to an app instance's folder, whose assets subfolder overrides the app's assets (prepend DASHJOIN_HOME if set)
+* DASHJOIN_FUNCTION_STATUS_INTERVAL: minimum time in milliseconds between two progress status writes of a running function to the function catalog (defaults to 10000). Start, end and the final status are always written. Raise it if the app folder is on slow or replicated storage
+* QUARKUS_SCHEDULER_START_MODE: must stay "forced" (the default of the platform), since [jobs](developer-reference.md#running-functions-as-jobs) and scheduled functions need the scheduler. Set it in your own application.properties if you build a custom platform
 
 By default, the service will be bound to 0.0.0.0 (all IP addresses) and serve HTTP on port 8080.
 
@@ -691,3 +693,4 @@ QUARKUS_LOG_CATEGORY__COM_DASHJOIN_LAUNCH__LEVEL=DEBUG
 * Platform
   * Browser sessions with HttpOnly cookies and CSRF protection
   * Widget definitions (widgets.json) as the basis for the layout editor, lint, and JSON schemas for Dashjoin Studio
+  * Long running functions run as background jobs that can be cancelled: $startJob, $cancelJob, $jobs, $jobProgress (see [Running Functions as Jobs](developer-reference.md#running-functions-as-jobs))
