@@ -748,6 +748,10 @@
                     "type": "string",
                     "contentMediaType": "text/tsx",
                     "description": "TSX source; usually loaded from <ID>.tsx via \"source-pointer\": \"tsx\""
+                },
+                "module": {
+                    "type": "string",
+                    "description": "URL of a pre-built widget (ES module) instead of a source, e.g. /assets/widgets/<ID>/index.<hash>.mjs; written by npx @dashjoin/widget-build <ID>"
                 }
             }
         },

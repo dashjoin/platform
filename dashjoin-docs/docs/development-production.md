@@ -306,6 +306,50 @@ The demo application has examples of both ways on its "React widgets" reference 
 and [dashjoin-demo: delivery-signature.tsx](https://github.com/dashjoin/dashjoin-demo/blob/main/model/widget/delivery-signature.tsx) loads [signature_pad](https://github.com/szimek/signature_pad) from assets/lib.
 [dashjoin-demo: product-label.tsx](https://github.com/dashjoin/dashjoin-demo/blob/main/model/widget/product-label.tsx) draws a barcode with a library from assets/lib in the older style.
 
+### Pre-built Widgets with npm Packages
+
+useLibrary works for libraries that draw into a DOM node. A React component library from npm (a date picker, a rich text editor, a QR code component) needs the application's React instance,
+and a widget that grows beyond one file benefits from a regular build. Such a widget is built on the developer's machine and the result is committed to the app folder.
+The source is the same kind of ES module as above, in its own folder with a package.json listing its npm dependencies:
+
+```tsx
+// widgets/product-qr/index.tsx
+import QRCode from 'react-qr-code';
+import { href, useExpression } from '@dashjoin/sdk';
+import { AppLink, Loading } from '@dashjoin/ui';
+
+export default function ProductQr({ widget }) {
+  const { data: product } = useExpression(widget.expression);
+  if (!product) return <Loading />;
+  const link = href('northwind', 'PRODUCTS', product.PRODUCT_ID);
+  return <div><QRCode value={location.origin + link} size={112} /><AppLink href={link}>{product.PRODUCT_NAME}</AppLink></div>;
+}
+```
+
+Build it in the app folder (add widgets/*/node_modules/ to .gitignore):
+
+```bash
+cd widgets/product-qr && npm install && cd ../..
+npx @dashjoin/widget-build product-qr
+```
+
+The build writes assets/widgets/product-qr/index.&lt;hash&gt;.mjs (and a .css file if the widget imports CSS), removes the previous build, and points the widget record at it:
+
+```json
+{
+  "ID": "product-qr",
+  "layout": {
+    "widget": "react-component",
+    "module": "/assets/widgets/product-qr/index.0556a0d9.mjs"
+  }
+}
+```
+
+npm packages and your own files are bundled. The modules from the table above (react, @dashjoin/sdk, @dashjoin/ui, leaflet, ...) are not: the widget uses the ones of the application,
+so hooks, JSONata via useExpression, the session, and the page context work as in any other widget. Use --watch to rebuild on every save; the UI picks up a new build when the browser window gets the focus.
+Commit the build output. Do not edit the record of a pre-built widget in Studio, since the next build overwrites it.
+The demo application's "React widgets" page shows [dashjoin-demo: widgets/product-qr](https://github.com/dashjoin/dashjoin-demo/blob/main/widgets/product-qr/index.tsx).
+
 ### Customizing the Platform UI
 
 Most parts of the user interface that required changes to the platform in earlier versions are now configuration:
