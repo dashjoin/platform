@@ -346,6 +346,15 @@ Sample output:
   "result" : 3
 }
 ```
+### cancelJob
+cancels the running job of the function 'import'. The job ends at its next check point: a call of a platform function like $query, $jobProgress or the next row of an ETL. Rows already written stay. Allowed for the user who started the job and admins. Returns false if the job is not running
+```
+$cancelJob('import')
+```
+Sample output: 
+```json
+true
+```
 ### chat
 Call the LLM comlpetion API of OpenAI with the query 'hi', the system prompt 'be funny', and the 'openai' credential
 ```
@@ -714,6 +723,32 @@ Sample output:
 ```json
 false
 ```
+### jobProgress
+reports the progress of a job (shown by $jobs() and on the function page; written to the function at most every 10 seconds). It is also a cancellation point: it throws if the job was cancelled with $cancelJob, so call it in long loops. Does nothing outside a job
+```
+$map($ids, function($id, $i) { ($jobProgress('item ' & $i); $read('db', 'table', $id)) })
+```
+Sample output: 
+```json
+null
+```
+### jobs
+lists the queued and running jobs (non-admins see their own)
+```
+$jobs()
+```
+Sample output: 
+```json
+[ {
+  "name" : "import",
+  "function" : "import",
+  "user" : "admin",
+  "started" : "2026-12-11T10:00:00Z",
+  "state" : "running",
+  "cancelling" : false,
+  "status" : "item 42"
+} ]
+```
 ### ls
 Lists all URLs found at file:upload
 ```
@@ -1034,6 +1069,18 @@ $setIfAbsent('sqlite', 'REQUESTS', 7, {'name':'updated request'})
 Sample output: 
 ```json
 null
+```
+### startJob
+runs the catalog function 'import' as a background job and returns immediately. Only one job per function runs at a time: starting it again while it is queued or running fails. The job runs with the caller's user and roles; its start, end and status are written to the function's record
+```
+$startJob('import')
+```
+Sample output: 
+```json
+{
+  "job" : "import",
+  "status" : "started"
+}
 ```
 ### stats
 return database statistics

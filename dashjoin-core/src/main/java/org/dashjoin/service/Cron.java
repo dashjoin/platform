@@ -4,7 +4,7 @@ import java.security.Principal;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.logging.Level;
-import org.dashjoin.function.FunctionService;
+import org.dashjoin.function.Jobs;
 import org.dashjoin.model.Table;
 import io.quarkus.runtime.Startup;
 import io.quarkus.runtime.StartupEvent;
@@ -13,6 +13,7 @@ import io.quarkus.scheduler.Scheduler;
 import io.quarkus.scheduler.Trigger;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.enterprise.event.Observes;
+import jakarta.enterprise.inject.Instance;
 import jakarta.inject.Inject;
 import jakarta.ws.rs.core.SecurityContext;
 import java.util.logging.Logger;
@@ -25,11 +26,15 @@ public class Cron {
   @Inject
   Scheduler scheduler;
 
+  /**
+   * not used here: this injection point keeps the Quartz scheduler bean, which Jobs looks up with
+   * Arc. Quarkus removes beans that are never injected.
+   */
   @Inject
-  Services services;
+  Instance<org.quartz.Scheduler> quartz;
 
   @Inject
-  FunctionService function;
+  Services services;
 
   /**
    * startup bean must not throw exceptions
@@ -88,13 +93,7 @@ public class Cron {
         try {
           log.info("scheduling " + id + " " + cron);
           Trigger t = scheduler.newJob((String) id).setCron(cron).setTask(ctx -> {
-            try {
-              log.info("running cron scheduled " + id);
-              function.call(sc, ctx.getTrigger().getId(), null);
-              log.info(ctx.getTrigger().getId() + " complete");
-            } catch (Exception e) {
-              log.log(Level.SEVERE, "error running scheduled job " + id, e);
-            }
+            startJob(sc, id, "cron");
           }).setConcurrentExecution(Scheduled.ConcurrentExecution.SKIP).schedule();
           res.put(t.getId(), "" + t.getNextFireTime());
         } catch (Exception cronEx) {
@@ -106,13 +105,7 @@ public class Cron {
         try {
           log.info("scheduling " + id + " " + every);
           Trigger t = scheduler.newJob((String) id).setInterval(every).setTask(ctx -> {
-            try {
-              log.info("running interval scheduled " + id);
-              function.call(sc, ctx.getTrigger().getId(), null);
-              log.info(ctx.getTrigger().getId() + " complete");
-            } catch (Exception e) {
-              log.log(Level.SEVERE, "error running scheduled job " + id, e);
-            }
+            startJob(sc, id, "interval");
           }).setConcurrentExecution(Scheduled.ConcurrentExecution.SKIP).schedule();
           res.put(t.getId(), "" + t.getNextFireTime());
         } catch (Exception cronEx) {
@@ -122,5 +115,20 @@ public class Cron {
       }
     }
     return res;
+  }
+
+  /**
+   * starts the scheduled function as a job (see Jobs): it runs on a Quartz thread, only once at a
+   * time and can be cancelled; a run that finds the function still running is skipped
+   */
+  void startJob(SecurityContext sc, String id, String kind) {
+    try {
+      log.info("starting " + kind + " scheduled " + id);
+      Jobs.start(sc, services, id, null);
+    } catch (IllegalStateException e) {
+      log.info("skipping " + kind + " scheduled " + id + ": " + e.getMessage());
+    } catch (Exception e) {
+      log.log(Level.SEVERE, "error starting scheduled job " + id, e);
+    }
   }
 }

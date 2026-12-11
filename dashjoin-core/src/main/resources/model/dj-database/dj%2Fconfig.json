@@ -1821,7 +1821,8 @@
                 "database": "config",
                 "query": "dj-functions",
                 "actions": {
-                  "Run": "selected.$call(ID)",
+                  "Run": "selected.$startJob(ID)",
+                  "Cancel": "selected.$cancelJob(ID)",
                   "Delete": "$confirm('Delete ' & $count(selected) & ' function(s)?') ? (selected.$delete('config', 'dj-function', ID); 'Deleted')"
                 },
                 "schema": {
@@ -1868,11 +1869,18 @@
             "children": [
               {
                 "widget": "button",
-                "onClick": "$call(pk[0])"
+                "onClick": "$startJob(pk[0])"
+              },
+              {
+                "if": "($id := pk[0]; $exists($try(function() { $jobs() })[function = $id]))",
+                "widget": "button",
+                "text": "Cancel",
+                "icon": "cancel",
+                "onClick": "$cancelJob(pk[0])"
               },
               {
                 "widget": "display",
-                "display": "($v := $read(database, table, pk); {\"start\": $fromMillis($toMillis($v.start), '[Y0001]-[M01]-[D01] [h01]:[m01]'), \"end\": $fromMillis($toMillis($v.end), '[Y0001]-[M01]-[D01] [h01]:[m01]'), \"Runtime (s)\": $round(($toMillis($v.end?$v.end:$now())-$toMillis($v.start))/1000), \"status\": $v.status})",
+                "display": "($v := $read(database, table, pk); $id := pk[0]; $j := $try(function() { $jobs() })[function = $id]; {\"start\": $fromMillis($toMillis($v.start), '[Y0001]-[M01]-[D01] [h01]:[m01]'), \"end\": $fromMillis($toMillis($v.end), '[Y0001]-[M01]-[D01] [h01]:[m01]'), \"Runtime (s)\": $round(($toMillis($v.end?$v.end:$now())-$toMillis($v.start))/1000), \"status\": $v.status, \"job\": $j ? $j.state & ($j.cancelling ? ' (cancelling)' : '') : null})",
                 "schema": {
                   "properties": {
                     "status": {
@@ -1883,6 +1891,9 @@
                     },
                     "start": {
                       "icon": "start"
+                    },
+                    "job": {
+                      "icon": "pending"
                     }
                   }
                 }

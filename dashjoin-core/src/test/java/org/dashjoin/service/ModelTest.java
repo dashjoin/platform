@@ -221,6 +221,12 @@ public class ModelTest {
             jsonata.registerFunction("notify", x);
             jsonata.registerFunction("setIfAbsent", x);
             jsonata.registerFunction("djLint", x);
+            jsonata.registerFunction("try", x);
+            jsonata.registerFunction("startJob", x);
+            jsonata.registerFunction("cancelJob", x);
+            jsonata.registerFunction("jobs", x);
+            jsonata.registerFunction("jobProgress", x);
+            jsonata.registerFunction("testSleep", x);
             try {
               jsonata.evaluate(null);
             } catch (Exception e) {

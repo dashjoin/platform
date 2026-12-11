@@ -12,6 +12,7 @@ import org.dashjoin.function.AbstractFunction;
 import org.dashjoin.function.AbstractVarArgFunction;
 import org.dashjoin.function.DjLint;
 import org.dashjoin.function.FunctionService;
+import org.dashjoin.function.Jobs;
 import org.dashjoin.model.AbstractDatabase;
 import org.dashjoin.model.Property;
 import org.dashjoin.model.QueryMeta;
@@ -150,6 +151,9 @@ public class ExpressionService {
         try {
           return Functions.funcApply(args.get(0), Arrays.asList());
         } catch (Throwable ex) {
+          // a cancelled job must not continue
+          if (Jobs.isCancelled(ex))
+            throw ex;
           if (args.get(1) != null)
             return Functions.funcApply(args.get(1),
                 Arrays.asList(Map.of("message", ex.getMessage())));
@@ -182,6 +186,9 @@ public class ExpressionService {
           }
 
           Object _call(Object input, List args) throws Throwable {
+
+            // job cancellation point: every platform function call (does nothing outside a job)
+            Jobs.checkCancel();
 
             // check readOnly
             if (readOnly && !"read".equals(f.getType()))

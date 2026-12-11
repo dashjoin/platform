@@ -88,6 +88,8 @@ public class Rules {
     FUNCTION_REFERENCES.get("query").put(1, "query");
     FUNCTION_REFERENCES.get("queryGraph").put(1, "query");
     FUNCTION_REFERENCES.put("call", Map.of(0, "function"));
+    FUNCTION_REFERENCES.put("startJob", Map.of(0, "function"));
+    FUNCTION_REFERENCES.put("cancelJob", Map.of(0, "function"));
     FUNCTION_REFERENCES.put("use", Map.of(0, "library"));
   }
 

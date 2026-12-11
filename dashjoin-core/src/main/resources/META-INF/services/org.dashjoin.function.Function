@@ -56,3 +56,7 @@ org.dashjoin.function.SaveTable
 org.dashjoin.function.ParseUrl
 org.dashjoin.function.Validate
 org.dashjoin.function.Use
+org.dashjoin.function.JobFunctions$StartJob
+org.dashjoin.function.JobFunctions$CancelJob
+org.dashjoin.function.JobFunctions$ListJobs
+org.dashjoin.function.JobFunctions$JobProgress

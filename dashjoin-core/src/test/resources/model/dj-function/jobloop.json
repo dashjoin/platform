@@ -1,0 +1,5 @@
+{
+  "ID" : "jobloop",
+  "djClassName" : "org.dashjoin.function.Invoke",
+  "expression" : "$map([1..200], function($i) { ($jobProgress('item ' & $i); $testSleep(50)) }) ~> $count()"
+}

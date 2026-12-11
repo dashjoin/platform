@@ -1605,6 +1605,16 @@ CODE: $dialog({
   'buttons': [{'label': 'ok', 'submit': true}, 'cancel']
 })
 
+TITLE: download
+DESCRIPTION: saves text as a file. The mime type is optional (default text/plain)
+LANGUAGE: jsonata
+CODE: $download('a,b\n1,2', 'data.csv', 'text/csv')
+
+TITLE: download
+DESCRIPTION: saves binary data: with a binary mime type, the content is base64, as $generateExcel() or $openText(url, 'BASE_64') return it. A data URL works as well
+LANGUAGE: jsonata
+CODE: $download($generateExcel([{'x': 1}]), 'download.xlsx', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
+
 TITLE: notify
 DESCRIPTION: Shows a message in the snackbar at the bottom of the screen
 LANGUAGE: jsonata
@@ -1634,6 +1644,11 @@ TITLE: navigate
 DESCRIPTION: opens the page of a record
 LANGUAGE: jsonata
 CODE: $navigate({'database': 'northwind', 'table': 'EMPLOYEES', 'pk': [2]})
+
+TITLE: navigate
+DESCRIPTION: scrolls the page to the widget with the title 'Top' (widgets with a title have the DOM id dj-<title>)
+LANGUAGE: jsonata
+CODE: $navigate({'id': 'dj-Top', 'options': {'behavior': 'smooth'}})
 
 TITLE: clearCache
 DESCRIPTION: clears the HTTP cache - can be used in conjunction with expressions that trigger side effects on the backend
@@ -1924,6 +1939,11 @@ DESCRIPTION: Open 'file:upload/test.json' using ISO_8859_1 encoding
 LANGUAGE: jsonata
 CODE: $openText('file:upload/test.json', 'ISO_8859_1')
 
+TITLE: openWord
+DESCRIPTION: Open the Word document 'file:upload/test.docx' (.docx) and return its text. Table cells are separated by tabs
+LANGUAGE: jsonata
+CODE: $openWord('file:upload/test.docx')
+
 TITLE: parseFrontmatter
 DESCRIPTION: Parse frontmatter and returns markdown and YAML metadata
 LANGUAGE: jsonata
@@ -2027,6 +2047,26 @@ TITLE: saveTable
 DESCRIPTION: save the data (with primary key id) to the test table in the sqlite database
 LANGUAGE: jsonata
 CODE: $saveTable('Delete All', 'sqlite', 'test', [{'id':1, 'name':'joe'}], 'id')
+
+TITLE: startJob
+DESCRIPTION: runs the catalog function 'import' as a background job and returns immediately. Only one job per function runs at a time: starting it again while it is queued or running fails. The job runs with the caller's user and roles; its start, end and status are written to the function's record
+LANGUAGE: jsonata
+CODE: $startJob('import')
+
+TITLE: cancelJob
+DESCRIPTION: cancels the running job of the function 'import'. The job ends at its next check point: a call of a platform function like $query, $jobProgress or the next row of an ETL. Rows already written stay. Allowed for the user who started the job and admins. Returns false if the job is not running
+LANGUAGE: jsonata
+CODE: $cancelJob('import')
+
+TITLE: jobs
+DESCRIPTION: lists the queued and running jobs (non-admins see their own)
+LANGUAGE: jsonata
+CODE: $jobs()
+
+TITLE: jobProgress
+DESCRIPTION: reports the progress of a job (shown by $jobs() and on the function page; written to the function at most every 10 seconds). It is also a cancellation point: it throws if the job was cancelled with $cancelJob, so call it in long loops. Does nothing outside a job
+LANGUAGE: jsonata
+CODE: $map($ids, function($id, $i) { ($jobProgress('item ' & $i); $read('db', 'table', $id)) })
 
 TITLE: reconcileEntity
 DESCRIPTION: Uses the wikidata query service to reconcile a string to a wikidata id

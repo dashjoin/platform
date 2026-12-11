@@ -844,7 +844,8 @@ public class PojoDatabase extends UnionDatabase implements Config {
               else if (containsFunction(page, "query", (String) r.get("ID")))
                 usedBy.add(e.getKey() + page.get("ID"));
             } else {
-              if (containsFunction(page, "call", (String) r.get("ID")))
+              if (containsFunction(page, "call", (String) r.get("ID"))
+                  || containsFunction(page, "startJob", (String) r.get("ID")))
                 usedBy.add(e.getKey() + page.get("ID"));
             }
         tm.put("usedBy", String.join(", ", usedBy).replaceAll("dj/", ""));

@@ -2,6 +2,7 @@ package org.dashjoin.function;
 
 import java.util.ArrayList;
 import java.util.List;
+import org.dashjoin.mapping.AbstractSource;
 import org.dashjoin.service.ACLContainerRequestFilter;
 import org.dashjoin.service.Data;
 import org.dashjoin.service.Services;
@@ -71,6 +72,11 @@ public class FunctionService {
       return null;
 
     ACLContainerRequestFilter.check(sc, a);
+
+    // an ETL called outside a job: refuse while a job runs the same ETL
+    if ((Object) a instanceof AbstractSource && Jobs.current() == null
+        && Jobs.exists(a.getID()))
+      throw new IllegalStateException("Function " + a.getID() + " is already running as a job");
 
     a.sc = sc;
     a.expressionService = data.getExpressionService();

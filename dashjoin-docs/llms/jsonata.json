@@ -613,6 +613,47 @@
 			"code": "$saveTable('Delete All', 'sqlite', 'test', [{'id':1, 'name':'joe'}], 'id')"
 		}
 	],
+	"startJob": [
+		{
+			"description": "runs the catalog function 'import' as a background job and returns immediately. Only one job per function runs at a time: starting it again while it is queued or running fails. The job runs with the caller's user and roles; its start, end and status are written to the function's record",
+			"code": "$startJob('import')",
+			"output": {
+				"job": "import",
+				"status": "started"
+			}
+		}
+	],
+	"cancelJob": [
+		{
+			"description": "cancels the running job of the function 'import'. The job ends at its next check point: a call of a platform function like $query, $jobProgress or the next row of an ETL. Rows already written stay. Allowed for the user who started the job and admins. Returns false if the job is not running",
+			"code": "$cancelJob('import')",
+			"output": true
+		}
+	],
+	"jobs": [
+		{
+			"description": "lists the queued and running jobs (non-admins see their own)",
+			"code": "$jobs()",
+			"output": [
+				{
+					"name": "import",
+					"function": "import",
+					"user": "admin",
+					"started": "2026-12-11T10:00:00Z",
+					"state": "running",
+					"cancelling": false,
+					"status": "item 42"
+				}
+			]
+		}
+	],
+	"jobProgress": [
+		{
+			"description": "reports the progress of a job (shown by $jobs() and on the function page; written to the function at most every 10 seconds). It is also a cancellation point: it throws if the job was cancelled with $cancelJob, so call it in long loops. Does nothing outside a job",
+			"code": "$map($ids, function($id, $i) { ($jobProgress('item ' & $i); $read('db', 'table', $id)) })",
+			"output": null
+		}
+	],
 	"reconcileEntity": [
 		{
 			"description": "Uses the wikidata query service to reconcile a string to a wikidata id",

@@ -14,6 +14,7 @@ import java.util.Set;
 import java.util.concurrent.BlockingQueue;
 import java.util.concurrent.LinkedBlockingQueue;
 import org.dashjoin.function.Index;
+import org.dashjoin.function.Jobs;
 import org.dashjoin.model.AbstractDatabase;
 import org.dashjoin.model.AbstractDatabase.DeleteBatch;
 import org.dashjoin.model.AbstractDatabase.MergeBatch;
@@ -91,17 +92,23 @@ public abstract class AbstractSource extends AbstractMapping<Void> {
       set(of("end", new Date(), "status", "success"));
       return res;
     } catch (Exception e) {
-      set(of("end", new Date(), "status", "Error: " + ExMapper.getMessage(e)));
+      set(of("end", new Date(), "status",
+          Jobs.isCancelled(e) ? "cancelled by user" : "Error: " + ExMapper.getMessage(e)));
       throw e;
     }
+  }
+
+  /**
+   * job cancellation point: throws if the job this runs in was cancelled (does nothing outside a job).
+   * Not part of info(), since SaveTable overrides info() with a no-op.
+   */
+  protected final void checkCancel() {
+    Jobs.checkCancel();
   }
 
   protected void info(String s) throws Exception {
     set(of("status", s));
   }
-
-  // Global lock for ConfigDB workaround
-  protected static Object lock = new Object();
 
   protected void set(Map<String, Object> update) throws Exception {
     if (ID == null)
@@ -110,12 +117,9 @@ public abstract class AbstractSource extends AbstractMapping<Void> {
     if (Boolean.TRUE.equals(logStatusOnly))
       return;
 
-    // FIXME: workaround for ConfigDB multi threading issue
-    // Remove this once fixed
-    synchronized (lock) {
-      services.getConfig().getDatabase(services.getDashjoinID() + "/config")
-          .update(Table.ofName("dj-function"), of("ID", ID), update);
-    }
+    // FIXME: Jobs.record serializes the writes as a workaround for a ConfigDB multi threading
+    // issue
+    Jobs.record(services, ID, update);
   }
 
   AbstractDatabase ddl(AbstractDatabase db, Map<String, List<Map<String, Object>>> tables)
@@ -207,16 +211,19 @@ public abstract class AbstractSource extends AbstractMapping<Void> {
     info("running " + ID);
     PerfTimer timer = new PerfTimer();
     Map<String, List<Map<String, Object>>> tables = gather(sc);
+    checkCancel();
     info("gather: " + timer.seconds());
     for (Entry<String, List<Map<String, Object>>> e : tables.entrySet())
       info(e.getKey() + ": " + e.getValue().size() + " rows");
 
     Index.reset();
     tables = Mapping.apply(expressionService, sc, tables, mappings);
+    checkCancel();
     info("apply mapping: " + timer.seconds());
 
     if (first) {
       db = ddl(db, tables);
+      checkCancel();
       info("ddl: " + timer.seconds());
     }
 
@@ -244,6 +251,9 @@ public abstract class AbstractSource extends AbstractMapping<Void> {
       int counter = 0;
       MergeBatch mbatch = db.openMergeBatch(t);
       for (Map<String, Object> row : table.getValue()) {
+        // a cancel ends the run before the delete step below: after a partial merge, Refresh would
+        // delete the rows not written yet
+        checkCancel();
         if (refresh)
           row.put("_dj_source", ID);
         db.castArray(t, row);
@@ -262,6 +272,7 @@ public abstract class AbstractSource extends AbstractMapping<Void> {
         }
       }
       mbatch.complete();
+      checkCancel();
       info("merge: " + timer.seconds());
 
       DeleteBatch batch = db.openDeleteBatch(t);

@@ -1,0 +1,5 @@
+{
+  "ID" : "jobquick",
+  "djClassName" : "org.dashjoin.function.Invoke",
+  "expression" : "$testSleep(100)"
+}
