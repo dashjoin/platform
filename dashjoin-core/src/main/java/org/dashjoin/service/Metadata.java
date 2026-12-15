@@ -475,6 +475,7 @@ public class Metadata {
       case "BYTEA":
         return "binary";
       case "BPCHAR": // Postgres
+      case "NAME": // Postgres identifier type (pg_catalog, information_schema)
         return "string";
       case "JSON": // Postgres
         return "string";
