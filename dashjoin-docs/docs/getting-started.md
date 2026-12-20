@@ -1,6 +1,10 @@
 # Getting Started: 15 Minute Tour
 
-This section will guide you through the various features of the Dashjoin low code development platform. We assume you are in the admin role and have the [demo application](https://github.com/dashjoin/dashjoin-demo) installed. This application bootstraps a sample northwind database which allows us to demonstrate advanced queries.
+This section will guide you through the various features of the Dashjoin platform in its visual editors. We assume you are in the admin role and have the [demo application](https://github.com/dashjoin/dashjoin-demo) installed. This application bootstraps a sample northwind database which allows us to demonstrate advanced queries.
+
+**Build with AI:** to have your AI coding assistant (Claude Code, Codex, Cursor, Gemini CLI, ...) build the app instead,
+use the [Dashjoin Agent Skills](https://github.com/dashjoin/agent-skills). The result is the same small set of queries,
+rules and layouts that this tour creates by hand, so you can change it in the visual editors afterwards.
 
 We will guide you through a scenario where northwind is an internal fictional enterprise resource planning (ERP) system. You are tasked with developing an application that allows customers to interface with you via a web portal.
 
