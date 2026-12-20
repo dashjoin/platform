@@ -678,7 +678,7 @@ QUARKUS_LOG_CATEGORY__COM_DASHJOIN_LAUNCH__LEVEL=DEBUG
   * Better support for App GIT branches
   * Introduced try / catch for JSONata
 
-### 8.0 (Dec 2026)
+### 8.0 (Jan 2027)
 
 * New User Interface (see [Migrating to 8.0](migration.md))
   * Modern, faster UI that renders existing layouts unchanged
@@ -694,3 +694,13 @@ QUARKUS_LOG_CATEGORY__COM_DASHJOIN_LAUNCH__LEVEL=DEBUG
   * Browser sessions with HttpOnly cookies and CSRF protection
   * Widget definitions (widgets.json) as the basis for the layout editor, lint, and JSON schemas for Dashjoin Studio
   * Long running functions run as background jobs that can be cancelled: $startJob, $cancelJob, $jobs, $jobProgress (see [Running Functions as Jobs](developer-reference.md#running-functions-as-jobs))
+  * ETL performance: batched native upserts on Postgres and SQLite, batched deletes and faster refresh runs
+  * Host bound credentials: credentials list the URLs they belong to and are sent automatically with requests to these URLs
+* SDK
+  * Extended Email support: OAuth2 login for Gmail and Office 365, reading the inbox via IMAP, richer send options
+  * Better Excel support: $openExcel reads sheets, ranges, named tables and single cells; $generateExcel fills templates
+* Developer Tools
+  * VS Code plugin for Dashjoin Studio and local VS Code
+  * Advanced auto-complete: JSONata highlighting, completion and hover docs for JSONata and Dashjoin functions, also inside app files
+  * Lint: $djLint findings shown in the Problems panel at the affected property
+  * JSON validation: JSON schemas for pages, widgets, databases, functions and settings
