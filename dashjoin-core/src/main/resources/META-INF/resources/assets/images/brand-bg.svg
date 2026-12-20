@@ -2,12 +2,12 @@
   <!-- the default brand background: login page (assets/theme.css, class brand-bg) -->
   <defs>
     <linearGradient id="sky" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0" stop-color="#0d47a1"/>
-      <stop offset="0.55" stop-color="#1976d2"/>
-      <stop offset="1" stop-color="#42a5f5"/>
+      <stop offset="0" stop-color="#0C2531"/>
+      <stop offset="0.55" stop-color="#0075AD"/>
+      <stop offset="1" stop-color="#00A1EF"/>
     </linearGradient>
     <radialGradient id="glow" cx="0.8" cy="0.15" r="0.6">
-      <stop offset="0" stop-color="#ffffff" stop-opacity="0.35"/>
+      <stop offset="0" stop-color="#ffffff" stop-opacity="0.25"/>
       <stop offset="1" stop-color="#ffffff" stop-opacity="0"/>
     </radialGradient>
   </defs>

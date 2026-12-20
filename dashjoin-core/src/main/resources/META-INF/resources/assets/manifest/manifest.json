@@ -6,7 +6,7 @@
     "display_override": ["fullscreen", "minimal-ui"],
     "id": "dashjoin",
     "background_color": "#fff",
-    "theme_color": "#2196f3",
+    "theme_color": "#0075AD",
     "description": "Rapidly Build Apps Driven by Data and AI",
     "dashjoin": {
         "show_install_dialog": false
@@ -23,6 +23,12 @@
             "type": "image/png",
             "sizes": "512x512",
             "purpose": "any"
+        },
+        {
+            "src": "djlogo-maskable512.png",
+            "type": "image/png",
+            "sizes": "512x512",
+            "purpose": "maskable"
         }
     ],
 	"screenshots": [

@@ -29,6 +29,10 @@
                         "widget": "toolbar",
                         "children": [
                             {
+                                "widget": "html",
+                                "html": "<img src=\"/assets/images/dashjoin-logo-reverse.svg\" alt=\"Dashjoin\" style=\"height:2rem;display:block\">"
+                            },
+                            {
                                 "widget": "spacer"
                             },
                             {
