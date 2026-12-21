@@ -20,7 +20,11 @@
   <a href="https://github.com/dashjoin/platform/blob/master/LICENSE"><img src="https://img.shields.io/github/license/dashjoin/platform" alt="License"></a>
 </p>
 
-<!-- TODO: screenshot or GIF of the three-act demo (Understand, Build, Verify), e.g. .github/assets/demo.gif -->
+<p align="center">
+  <a href="https://dashjoin.com/"><img src=".github/assets/demo.gif" alt="Claude Code with the Dashjoin Agent Skills connects Kubernetes, an Excel sheet, Office 365 and Jira, builds an app on them, and the whole app is about 700 lines of readable files" width="900"></a>
+  <br>
+  <sub>Claude Code with the Dashjoin Agent Skills builds an app on four sources, and the result is about 700 lines you can read. <a href="https://dashjoin.com/">Watch the 80-second video</a></sub>
+</p>
 
 Dashjoin is the open-source platform for verifiable agentic engineering. It connects your existing databases into an open ontology, so AI understands your business data. With Dashjoin Agent Skills, AI assistants build apps on top of it with a fraction of the code: only the essential logic, small enough to verify for security and GDPR. Build with AI, in visual editors, or both. Self-host for free or run in our EU cloud.
 
