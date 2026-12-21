@@ -13,11 +13,15 @@ import static org.dashjoin.function.lint.Severity.HINT;
 import static org.dashjoin.function.lint.Severity.WARNING;
 import java.io.File;
 import java.io.IOException;
+import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collection;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.IdentityHashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -38,6 +42,7 @@ import com.dashjoin.jsonata.JException;
 import com.dashjoin.jsonata.Jsonata;
 import com.dashjoin.jsonata.Jsonata.JFunction;
 import com.dashjoin.jsonata.Jsonata.JFunctionCallable;
+import com.dashjoin.jsonata.Parser;
 import com.fasterxml.jackson.databind.JsonNode;
 
 /**
@@ -692,6 +697,63 @@ public class Rules {
   // data that runs as code
 
   /**
+   * [list[filter]][-1].field: an array constructor with an index, followed by a further step.
+   * jsonata-java (up to 0.9.11) throws a ClassCastException (LinkedHashMap cannot be cast to List)
+   * however many items match; jsonata-js returns nothing. Assigning the list to a variable or using
+   * parentheses works in both
+   */
+  static final LintRule INDEXED_ARRAY_PATH =
+      LintRule.of("indexed-array-path", WARNING, EXPRESSION, (n, lint) -> {
+        if (n.compiled == null)
+          return;
+        Object ast;
+        try {
+          ast = new Parser().parse(n.expression);
+        } catch (JException e) {
+          return;
+        }
+        if (indexedArrayPath(ast, Collections.newSetFromMap(new IdentityHashMap<Object, Boolean>())))
+          lint.report(n, "[...][n] followed by a further step (e.g. [$l[a = 1]][-1].b) fails with"
+              + " a ClassCastException. Assign the list to a variable first ($x := [$l[a = 1]];"
+              + " $x[-1].b) or use parentheses (($l[a = 1])[-1].b)");
+      });
+
+  /** the JSONata AST contains [...][number].step (see INDEXED_ARRAY_PATH) */
+  static boolean indexedArrayPath(Object node, Set<Object> visited) {
+    if (node instanceof Collection<?> c) {
+      for (Object i : c)
+        if (indexedArrayPath(i, visited))
+          return true;
+      return false;
+    }
+    if (node instanceof Object[] a) {
+      for (Object i : a)
+        if (indexedArrayPath(i, visited))
+          return true;
+      return false;
+    }
+    if (!(node instanceof Parser.Symbol) || !visited.add(node))
+      return false;
+    if ("path".equals(Linter.field(node, "type"))
+        && Linter.field(node, "steps") instanceof List<?> steps && steps.size() > 1
+        && Boolean.TRUE.equals(Linter.field(steps.get(0), "consarray")))
+      for (String key : List.of("predicate", "stages"))
+        if (Linter.field(steps.get(0), key) instanceof List<?> filters)
+          for (Object filter : filters)
+            if ("filter".equals(Linter.field(filter, "type"))
+                && "number".equals(Linter.field(Linter.field(filter, "expr"), "type")))
+              return true;
+    for (Field f : Linter.SYMBOL_FIELDS.values())
+      try {
+        if (indexedArrayPath(f.get(node), visited))
+          return true;
+      } catch (IllegalAccessException e) {
+        // ignore
+      }
+    return false;
+  }
+
+  /**
    * $eval runs its argument as JSONata with the user's rights ($call, $read, write functions). If
    * the argument is not a constant, it may come from data a user entered
    */
@@ -861,5 +923,5 @@ public class Rules {
       FILE_SETTING, INVALID_PATTERN, REQUIRED_NOT_A_PROPERTY, UNKNOWN_FORM_PROPERTY,
       DEPRECATED_FORM_PROPERTY,
       EMPTY_EXPRESSION, EXPRESSION_SYNTAX, EXPRESSION_RUN, UNKNOWN_REFERENCE, WRITE_QUERY_IN_WIDGET,
-      MISSING_QUERY_ARGUMENTS, EVAL_DATA, AD_HOC_QUERY_CONCAT, HTML_SINK_RULE, UNUSED, ORPHANED_FILE);
+      MISSING_QUERY_ARGUMENTS, INDEXED_ARRAY_PATH, EVAL_DATA, AD_HOC_QUERY_CONCAT, HTML_SINK_RULE, UNUSED, ORPHANED_FILE);
 }
