@@ -21,8 +21,8 @@ import org.junit.jupiter.api.io.TempDir;
  *
  * Reads put the file's text into field X and keep X-pointer. A write stores the text of X in the
  * pointer file and keeps only X-pointer in the JSON. When the client sends a nested object without
- * the pointer, JSONDatabase.copyPointers takes the pointer from the stored version, but only
- * through nested objects, not through arrays.
+ * the pointer, JSONDatabase.copyPointers takes the pointer from the stored version, through nested
+ * objects and (by position) arrays. Files the new version no longer points to are deleted.
  *
  * Tests marked "status quo" describe the current behaviour, not necessarily the desired one.
  */
@@ -111,18 +111,48 @@ public class PointerDeltaTest {
   }
 
   @Test
-  public void droppedPointerInArrayIsInlined() throws Exception {
-    // status quo: copyPointers does not look into arrays. The text is stored in the JSON and the
-    // old pointer file stays behind, unused
+  public void droppedPointerInArrayIsReused() throws Exception {
+    // the client sends the children without the pointer: the pointer is taken from the stored
+    // child at the same position, no orphaned file is left behind (#789)
     writePage("{\"widget\": \"page\", \"children\": "
         + "[{\"widget\": \"text\", \"markdown-pointer\": \"markdown.md\"}]}");
     config.update(page, m("ID", "P"), m("layout",
         m("widget", "page", "children", Arrays.asList(m("widget", "text", "markdown", "new")))));
 
-    Assertions.assertEquals(
-        m("widget", "page", "children", Arrays.asList(m("widget", "text", "markdown", "new"))),
+    Assertions.assertEquals(m("widget", "page", "children",
+        Arrays.asList(m("widget", "text", "markdown-pointer", "markdown.md"))), storedLayout("P"));
+    Assertions.assertEquals("new", Files.readString(pointerFile(pages, "P", "markdown.md")));
+  }
+
+  @Test
+  public void insertedChildDoesNotTakeUsedPointer() throws Exception {
+    // a child is inserted before the one that keeps its pointer: the new child must not get the
+    // same pointer (by position), or both texts would share one file
+    writePage("{\"widget\": \"page\", \"children\": "
+        + "[{\"widget\": \"text\", \"markdown-pointer\": \"markdown.md\"}]}");
+    config.update(page, m("ID", "P"),
+        m("layout", m("widget", "page", "children",
+            Arrays.asList(m("widget", "text", "markdown", "inserted"),
+                m("widget", "text", "markdown", "kept", "markdown-pointer", "markdown.md")))));
+
+    Assertions.assertEquals(m("widget", "page", "children",
+        Arrays.asList(m("widget", "text", "markdown", "inserted"),
+            m("widget", "text", "markdown-pointer", "markdown.md"))),
         storedLayout("P"));
-    Assertions.assertEquals("old", Files.readString(pointerFile(pages, "P", "markdown.md")));
+    Assertions.assertEquals("kept", Files.readString(pointerFile(pages, "P", "markdown.md")));
+  }
+
+  @Test
+  public void removedChildDeletesPointerFile() throws Exception {
+    // the child with the externalized text is removed: its file is deleted, not orphaned (#789)
+    writePage("{\"widget\": \"page\", \"children\": "
+        + "[{\"widget\": \"text\", \"markdown-pointer\": \"markdown.md\"}]}");
+    config.update(page, m("ID", "P"),
+        m("layout", m("widget", "page", "children", Arrays.asList(m("widget", "table")))));
+
+    Assertions.assertFalse(Files.exists(pointerFile(pages, "P", "markdown.md")));
+    Assertions.assertEquals(m("widget", "page", "children", Arrays.asList(m("widget", "table"))),
+        storedLayout("P"));
   }
 
   @Test

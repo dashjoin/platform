@@ -3,9 +3,11 @@ package org.dashjoin.service;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Map.Entry;
+import java.util.Set;
 import java.util.concurrent.Callable;
 import java.util.logging.Level;
 import org.apache.commons.lang3.NotImplementedException;
@@ -179,13 +181,16 @@ public abstract class JSONDatabase implements Database {
       if (r == null)
         return false;
 
+      // pointers the client sent, these must not be handed to another field
+      Set<Object> used = new HashSet<>();
+      collectPointers(object, used);
       for (Entry<String, Object> e : object.entrySet()) {
         if (e.getValue() == null)
           r.remove(e.getKey());
         else {
           // when nested objects are overwritten and the old value contains a pointer,
           // make sure to re-use the pointer
-          copyPointers(r.get(e.getKey()), e.getValue());
+          copyPointers(r.get(e.getKey()), e.getValue(), used);
           r.put(e.getKey(), e.getValue());
         }
       }
@@ -338,8 +343,19 @@ public abstract class JSONDatabase implements Database {
   /**
    * copy -pointer fields from source to dest
    */
-  @SuppressWarnings("unchecked")
   static void copyPointers(Object _from, Object _to) {
+    Set<Object> used = new HashSet<>();
+    collectPointers(_to, used);
+    copyPointers(_from, _to, used);
+  }
+
+  /**
+   * copy -pointer fields from source to dest. Lists are matched by position (e.g. the children of
+   * a layout). A pointer in used is not copied, so two fields never share a file (e.g. a widget
+   * inserted before one that kept its pointer). Copied pointers are added to used
+   */
+  @SuppressWarnings("unchecked")
+  static void copyPointers(Object _from, Object _to, Set<Object> used) {
     if (_from instanceof Map && _to instanceof Map) {
       Map<String, Object> from = (Map<String, Object>) _from;
       Map<String, Object> to = (Map<String, Object>) _to;
@@ -352,11 +368,34 @@ public abstract class JSONDatabase implements Database {
               if (toValue == null)
                 // from and to contain externalized value
                 // only from contains pointer
-                // re-use the from pointer
-                to.put(e.getKey(), e.getValue());
+                // re-use the from pointer unless another field already uses it
+                if (used.add(e.getValue()))
+                  to.put(e.getKey(), e.getValue());
         }
-        copyPointers(e.getValue(), toValue);
+        copyPointers(e.getValue(), toValue, used);
       }
     }
+    if (_from instanceof List && _to instanceof List) {
+      List<Object> from = (List<Object>) _from;
+      List<Object> to = (List<Object>) _to;
+      for (int i = 0; i < Math.min(from.size(), to.size()); i++)
+        copyPointers(from.get(i), to.get(i), used);
+    }
+  }
+
+  /**
+   * add the values of all -pointer fields in the JSON tree to res
+   */
+  @SuppressWarnings("unchecked")
+  static void collectPointers(Object o, Set<Object> res) {
+    if (o instanceof Map)
+      for (Entry<String, Object> e : ((Map<String, Object>) o).entrySet()) {
+        if (e.getKey().endsWith("-pointer") && e.getValue() != null)
+          res.add(e.getValue());
+        collectPointers(e.getValue(), res);
+      }
+    if (o instanceof List)
+      for (Object i : (List<Object>) o)
+        collectPointers(i, res);
   }
 }

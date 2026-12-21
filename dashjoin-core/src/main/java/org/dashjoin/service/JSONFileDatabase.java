@@ -269,10 +269,39 @@ public class JSONFileDatabase extends JSONDatabase {
         }
 
     // reject bad pointers before any file is written
-    checkPointers(file.getParentFile(), Escape.filename("" + object.get("ID")), object);
+    String escapedId = Escape.filename("" + object.get("ID"));
+    checkPointers(file.getParentFile(), escapedId, object);
+
+    // the files of the version this write replaces
+    Set<File> before = pointerFiles(file, escapedId);
+
     writeExternalizedStrings(s, object.get("ID"), file, object, externalizeFields);
 
     atomicWrite(file, out -> objectMapper.writeValue(out, object));
+
+    // delete the files the new version no longer points to (e.g. a widget was removed or a client
+    // sent a text without its pointer), they would be orphaned
+    before.removeAll(pointerFiles(file, escapedId));
+    for (File f : before)
+      f.delete();
+  }
+
+  /**
+   * the existing files the pointers of the record stored in file name
+   */
+  Set<File> pointerFiles(File file, String escapedId) throws IOException {
+    Set<File> res = new HashSet<>();
+    if (file.exists()) {
+      Map<String, Object> stored;
+      try {
+        stored = objectMapper.readValue(file, tr);
+      } catch (IOException e) {
+        // unreadable record: nothing to clean up
+        return res;
+      }
+      forEachPointerFile(file.getParentFile(), escapedId, stored, (map, key, f) -> res.add(f));
+    }
+    return res;
   }
 
   @Override
