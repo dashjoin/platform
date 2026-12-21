@@ -83,6 +83,16 @@ public class UnitTestLibraryTest {
   }
 
   /**
+   * "tests": [] is stored as null on create (MapUtil.clean), neither runs a test (#788)
+   */
+  @Test
+  public void testEmptyAndNullTests() throws Exception {
+    Assertions.assertEquals("[]", "" + run(lib("function($a){ {'x': 1} }")));
+    Assertions.assertEquals("[]",
+        "" + run(of("ID", "x", "expression", "function($a){ {'x': 1} }", "tests", null)));
+  }
+
+  /**
    * the failure messages DjLint reports, also used by the Run Test Suite buttons
    */
   @Test
