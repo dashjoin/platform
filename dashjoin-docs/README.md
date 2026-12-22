@@ -51,12 +51,3 @@ mike deploy VERSION
 to deploy the currently edited version as VERSION (i.e. 2.5).
 
 The publish-docs.sh script will do the publishing to latest (basically: ```mike deploy --push VERSION latest --allow-empty```)
-
-## Legacy Documentation (versions before 2.5)
-
-Legacy Docs are scaffolded from the single README.md file
-
-See script make-legacy-docs.sh which does the work
-
-Publishing:
-also done using mike deploy VERSION
