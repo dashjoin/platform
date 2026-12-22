@@ -46,6 +46,18 @@ Any page can be printed or saved as PDF with the browser's print dialog (Ctrl + 
 The printout shows the page content only: toolbar, sidebar, notifications and the legal notice are left out, charts are
 scaled to the paper width, and pages in dark mode are printed in light colors. Widgets are kept on one sheet where they fit.
 
+To create PDFs without a browser window, e.g. for scheduled reports, use the `print` command of the
+[@dashjoin/test](https://www.npmjs.com/package/@dashjoin/test) package. It signs in as the given user, waits until the page has
+loaded and drawn everything (data, charts, maps), and saves it as the browser would print it. URL parameters set
+session variables, so a filtered report is a URL:
+
+```bash
+DJ_URL=https://acme.my.dashjoin.com DJ_USER=reports DJ_PASSWORD=... npx @dashjoin/test print /page/Sales?region=EU -o sales.pdf --landscape
+```
+
+Options: `-o file.pdf`, `--landscape`, `--format` (A3, A4, A5, Letter, Legal, Tabloid) and `--timeout` (ms). The command needs
+Node.js and Google Chrome; the user signs in with user name and password.
+
 ## App API
 
 Apart from building user interfaces, the Dashjoin platform can also be used to develop, document, and deploy APIs based on the OpenAPI standard.
