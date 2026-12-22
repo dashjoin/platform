@@ -42,25 +42,9 @@ The endpoint is available under /rest/odata.
 
 ### PDF Export
 
-Any platform page can be exported to PDF using the puppeteer framework. For your convenience, we deployed a cloud function to do this for any
-installation available on the web.
-
-**Warning:** if you use this function, your credentials and the PDF content are sent to this third party service. Only use it for test or demo systems and never with production credentials:
-
-```bash
-curl -X POST https://europe-west1-djfire-1946d.cloudfunctions.net/exportPdf --output cloudfunction.pdf -H "Content-Type:application/json" -d '{
-    "url": "https://demo.my.dashjoin.com/page/Sales",
-    "username": "...",
-    "password": "...",
-    "pdfOptions": {
-        "format": "a4",
-        "landscape": true
-    },
-    "toggleNavBar": true
-}'
-```
-
-Alternatively, you can use a bearer token in the "authentication" field instead of user name and password.
+Any page can be printed or saved as PDF with the browser's print dialog (Ctrl + P / Cmd + P, then "Save as PDF").
+The printout shows the page content only: toolbar, sidebar, notifications and the legal notice are left out, charts are
+scaled to the paper width, and pages in dark mode are printed in light colors. Widgets are kept on one sheet where they fit.
 
 ## App API
 
