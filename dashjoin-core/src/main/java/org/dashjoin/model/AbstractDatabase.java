@@ -161,7 +161,8 @@ public abstract class AbstractDatabase implements Database {
                     : Template.replace(s.djLabel, res);
             // records without a label show the key
             String match = "" + (label == null ? res.get(p.name) : label);
-            if (match.toLowerCase().contains(prefix.toLowerCase())) {
+            // no prefix: all keys
+            if (prefix == null || match.toLowerCase().contains(prefix.toLowerCase())) {
               if (s.djLabel == null) {
                 Choice choice = new Choice();
                 choice.value = res.get(p.name);

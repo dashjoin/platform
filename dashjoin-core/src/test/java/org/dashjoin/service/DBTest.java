@@ -532,6 +532,14 @@ public class DBTest {
   }
 
   @Test
+  public void testKeysNoPrefix() throws Exception {
+    SecurityContext sc = Mockito.mock(SecurityContext.class);
+    Mockito.when(sc.isUserInRole(ArgumentMatchers.anyString())).thenReturn(true);
+    Assertions.assertEquals(2, db.keys(sc, "junit", toID("EMP"), null, 10).size());
+    Assertions.assertEquals(1, db.keys(sc, "junit", toID("EMP"), null, 1).size());
+  }
+
+  @Test
   public void testKeysAcl() throws Exception {
     SecurityContext sc = Mockito.mock(SecurityContext.class);
     Mockito.when(sc.isUserInRole("admin")).thenReturn(false);

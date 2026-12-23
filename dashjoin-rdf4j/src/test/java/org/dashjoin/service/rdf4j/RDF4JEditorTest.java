@@ -55,6 +55,19 @@ public class RDF4JEditorTest extends QueryEditorTest {
         e.getInitialQuery(r).query);
   }
 
+  @Test
+  public void testPreviewLimit() throws Exception {
+    QueryDatabase q = new QueryDatabase();
+    q.database = "dj/junit";
+    q.query = "select ?s ?p where { ?s ?p ?o }";
+    q.limit = 2;
+    Assertions.assertEquals(2, getQueryEditor().noop(q).data.size());
+
+    // the query has a lower limit
+    q.query = q.query + " limit 1";
+    Assertions.assertEquals(1, getQueryEditor().noop(q).data.size());
+  }
+
   // T(ID, FK)
   // U(ID, C)
 

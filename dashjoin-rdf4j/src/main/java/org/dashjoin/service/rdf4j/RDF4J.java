@@ -205,18 +205,21 @@ public class RDF4J extends AbstractDatabase {
   @Override
   public List<Map<String, Object>> query(QueryMeta info, Map<String, Object> arguments)
       throws Exception {
-    return queryInternal(info, arguments, false);
+    return queryInternal(info, arguments, false, null);
   }
 
+  /**
+   * @param limit stop reading after this many rows, null: no limit
+   */
   List<Map<String, Object>> queryInternal(QueryMeta info, Map<String, Object> arguments,
-      boolean wrapResource) throws Exception {
+      boolean wrapResource, Integer limit) throws Exception {
     String query = "" + Template.replace(info.query, Template.quoteStrings(arguments));
     try (RepositoryConnection con = getConnection()) {
       Query q = new Query(query);
       List<Map<String, Object>> res = new ArrayList<>();
       TupleQuery tq = con.prepareTupleQuery(query);
       try (TupleQueryResult i = tq.evaluate()) {
-        while (i.hasNext()) {
+        while ((limit == null || res.size() < limit) && i.hasNext()) {
           BindingSet x = i.next();
           Map<String, Object> row = new LinkedHashMap<>();
           res.add(row);
@@ -599,7 +602,7 @@ public class RDF4J extends AbstractDatabase {
   @SuppressWarnings("unchecked")
   public List<Map<String, Object>> queryGraph(QueryMeta info, Map<String, Object> arguments)
       throws Exception {
-    return queryInternal(info, arguments, true);
+    return queryInternal(info, arguments, true, null);
   }
 
   @Override

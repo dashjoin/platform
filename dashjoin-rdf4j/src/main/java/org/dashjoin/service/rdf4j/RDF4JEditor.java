@@ -180,7 +180,8 @@ public class RDF4JEditor implements QueryEditorInternal {
 
     // TODO: handle compatibility (parse error in new Query above)
     res.compatibilityError = null;
-    res.data = db.query(info, null);
+    // QueryEditor.Delegate cuts the result to this limit: do not read more
+    res.data = db.queryInternal(info, null, false, query.limit == null ? 1000 : query.limit);
     res.database = query.database;
     res.distinct = parse.distinct;
     res.fieldNames = parse.projection.stream().map(e -> e.name).collect(Collectors.toList());
@@ -249,7 +250,8 @@ public class RDF4JEditor implements QueryEditorInternal {
               }
             }
 
-            String tbl = Escape.parseTableID(p.parent)[2];
+            // the resource might not have a type
+            String tbl = p.parent == null ? null : Escape.parseTableID(p.parent)[2];
             if (tbl != null) {
               Table tb = db.tables.get(tbl);
               if (tb != null && tb.properties != null)
@@ -284,7 +286,8 @@ public class RDF4JEditor implements QueryEditorInternal {
       qc.col.column = f;
       if (x != null)
         // TODO: make sure we're within the same DB
-        qc.keyTable = x.get(f).pkpos == null ? null : Escape.parseTableID(x.get(f).parent)[2];
+        qc.keyTable = x.get(f).pkpos == null || x.get(f).parent == null ? null
+            : Escape.parseTableID(x.get(f).parent)[2];
       for (Cond w : parse.filter)
         if (w.left.name.equals(f))
           qc.where = w.op + " " + (w.right == null ? "" : w.right);
