@@ -29,7 +29,7 @@ MongoDB | mongodb-driver-sync  | 5.6.4 | beta |
 
 | Database  | Driver class  | Driver version | Status |
 |---|---|---|---|
-RDF4J | rdf4j-runtime  | 4.2.2 | beta / must be deployed as a remote database - see the [module page](https://github.com/dashjoin/platform/tree/master/dashjoin-rdf4j) for setup instructions |
+RDF4J | rdf4j-runtime  | 6.1.0 | beta / must be deployed as a remote database - see the [module page](https://github.com/dashjoin/platform/tree/master/dashjoin-rdf4j) for setup instructions |
 ArangoDB | arangodb-java-driver  | 7.20.0 | beta |
 
 [Click here](https://www.youtube.com/watch?v=_itCZjvw9D8) for a demo video.

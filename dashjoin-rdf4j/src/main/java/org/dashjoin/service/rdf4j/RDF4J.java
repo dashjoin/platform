@@ -119,7 +119,9 @@ public class RDF4J extends AbstractDatabase {
 
   @Override
   public void close() {
-    _cp.shutDown();
+    if (_cp != null)
+      _cp.shutDown();
+    _cp = null;
   }
 
   Object object(Value object) {
@@ -608,6 +610,10 @@ public class RDF4J extends AbstractDatabase {
   @Override
   @SuppressWarnings("unchecked")
   public Map<String, Object> connectAndCollectMetadata() throws Exception {
+
+    // the platform reconnects when it is restarted: release the store, a local one is locked
+    close();
+
     if ("memory".equals(mode)) {
       _cp = new SailRepository(new MemoryStore());
     }

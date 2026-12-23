@@ -28,8 +28,9 @@ COPY target/quarkus-app/*.jar /deployments/
 COPY target/quarkus-app/app/ /deployments/app/
 COPY target/quarkus-app/quarkus/ /deployments/quarkus/
 
-# Owned by the user so that a local RDF store (dashjoin.database.folder) can be created in it
-RUN chown 1001:1001 /deployments
+# Owned by the user so that a local RDF store (dashjoin.database.folder) can be created in it.
+# Mount a volume at /deployments/store to keep the data
+RUN mkdir /deployments/store && chown 1001:1001 /deployments /deployments/store
 WORKDIR /deployments
 
 EXPOSE 8082

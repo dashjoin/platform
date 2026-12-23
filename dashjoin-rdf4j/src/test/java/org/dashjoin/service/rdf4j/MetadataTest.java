@@ -1,16 +1,21 @@
 package org.dashjoin.service.rdf4j;
 
+import java.io.File;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import org.dashjoin.model.Table;
 import org.dashjoin.util.MapUtil;
 import org.eclipse.rdf4j.model.Statement;
+import org.eclipse.rdf4j.model.vocabulary.RDF;
+import org.eclipse.rdf4j.model.vocabulary.RDFS;
 import org.eclipse.rdf4j.repository.RepositoryConnection;
 import org.eclipse.rdf4j.repository.RepositoryException;
 import org.eclipse.rdf4j.repository.RepositoryResult;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 
@@ -258,6 +263,23 @@ public class MetadataTest {
     Assertions.assertEquals("Plain", db.keys(plain, "pla", 10, null).get(0).name);
     Assertions.assertEquals("http://ex.org/p2", db.keys(plain, "p2", 10, null).get(0).name);
     Assertions.assertEquals(0, db.keys(plain, "null", 10, null).size());
+  }
+
+  @Test
+  public void testReconnectLocal(@TempDir File folder) throws Exception {
+    RDF4J db = new RDF4J();
+    db.ID = "dj/meta";
+    db.mode = "local";
+    db.folder = folder.getPath();
+    db.connectAndCollectMetadata();
+    try (RepositoryConnection con = db._cp.getConnection()) {
+      con.add(db.iri("http://ex.org/T"), RDF.TYPE, RDFS.CLASS);
+    }
+    // the platform was restarted
+    Assertions.assertEquals(Set.of("http://ex.org/T"), db.connectAndCollectMetadata().keySet());
+    db.close();
+    Assertions.assertEquals(Set.of("http://ex.org/T"), db.connectAndCollectMetadata().keySet());
+    db.close();
   }
 
   @Test
