@@ -259,6 +259,34 @@ public class ManageTest {
       }
   }
 
+  /**
+   * upload a CSV with quotes, line breaks, and empty values and check what ends up in the database
+   */
+  @Test
+  public void testCsvUpload() throws Exception {
+    SecurityContext sc = mock(SecurityContext.class);
+    when(sc.isUserInRole(ArgumentMatchers.anyString())).thenReturn(true);
+    String csv = "ID,NAME,INFO\r\n1,\"a \"\"b\"\", c\",\"l1\nl2\"\r\n2,x,\"\"\r\n3, y ,z\r\n";
+
+    DetectResult res =
+        manage.detect(sc, "ddl", Arrays.asList(TestUpload.file("CSVUPLOAD.csv", csv)));
+    Assertions.assertTrue(res.createMode);
+    manage.create(sc, "ddl", new ObjectMapper().writeValueAsString(res.schema),
+        Arrays.asList(TestUpload.file("CSVUPLOAD.csv", csv)));
+    List<Map<String, Object>> expected =
+        Arrays.asList(MapUtil.of("ID", 1, "NAME", "a \"b\", c", "INFO", "l1\nl2"),
+            MapUtil.of("ID", 2, "NAME", "x", "INFO", ""),
+            MapUtil.of("ID", 3, "NAME", " y ", "INFO", "z"));
+    Assertions.assertEquals(expected, sortById(manage.export(sc, "ddl").get("CSVUPLOAD")));
+
+    manage.append(sc, "ddl",
+        Arrays.asList(TestUpload.file("CSVUPLOAD.csv", "ID,NAME,INFO\n4,\"n,m\",i")));
+    Assertions.assertEquals(4, manage.export(sc, "ddl").get("CSVUPLOAD").size());
+
+    manage.replace(sc, "ddl", Arrays.asList(TestUpload.file("CSVUPLOAD.csv", csv)));
+    Assertions.assertEquals(expected, sortById(manage.export(sc, "ddl").get("CSVUPLOAD")));
+  }
+
   DetectResult detect(String filename, String csv) throws Exception {
     return detect(filename, csv, null, null);
   }
