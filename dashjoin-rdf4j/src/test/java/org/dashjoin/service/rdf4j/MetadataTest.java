@@ -2,6 +2,8 @@ package org.dashjoin.service.rdf4j;
 
 import java.io.File;
 import java.util.Arrays;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -477,6 +479,163 @@ public class MetadataTest {
         Assertions.assertTrue(con.hasStatement(db.iri("http://ex.org/b3"),
             db.iri("http://ex.org/" + i[0]), db.iri(i[1]), false), i[1]);
     }
+  }
+
+  Set<Object> types(RDF4J db, String uri) {
+    Set<Object> res = new HashSet<>();
+    try (RepositoryConnection con = db.getConnection();
+        RepositoryResult<Statement> i = con.getStatements(db.iri(uri), RDF.TYPE, null)) {
+      while (i.hasNext())
+        res.add(i.next().getObject());
+    }
+    return res;
+  }
+
+  /**
+   * a record can have other types than the table: read lists them, writing the record back keeps them
+   */
+  @Test
+  public void testWriteTypes() throws Exception {
+    RDF4J db = onto(null, null);
+    String type = RDF.TYPE.stringValue();
+    String b4 = "http://ex.org/b4";
+    Table book = db.tables.get("http://ex.org/Book");
+    Map<String, Object> key = MapUtil.of("ID", b4);
+    db.create(book, MapUtil.of("ID", b4, type, Arrays.asList("http://ex.org/A", "http://ex.org/B")));
+    Set<Object> all =
+        Set.of(db.iri(book), db.iri("http://ex.org/A"), db.iri("http://ex.org/B"));
+    Assertions.assertEquals(all, types(db, b4));
+
+    // write back the entire record
+    Map<String, Object> record = db.read(book, key);
+    Assertions.assertEquals(Set.of("http://ex.org/A", "http://ex.org/B"),
+        new HashSet<>((List<?>) record.get(type)));
+    Assertions.assertTrue(db.update(book, key, record));
+    Assertions.assertEquals(all, types(db, b4));
+
+    // other columns do not change the types
+    db.update(book, key, MapUtil.of("http://ex.org/year", Arrays.asList(2000)));
+    Assertions.assertEquals(all, types(db, b4));
+
+    // the other types can be changed, an invalid one changes nothing
+    Assertions.assertThrows(IllegalArgumentException.class,
+        () -> db.update(book, key, MapUtil.of(type, Arrays.asList("no uri"))));
+    Assertions.assertEquals(all, types(db, b4));
+    db.update(book, key, MapUtil.of(type, "http://ex.org/C"));
+    Assertions.assertEquals(Set.of(db.iri(book), db.iri("http://ex.org/C")), types(db, b4));
+
+    // the record stays in the table
+    db.update(book, key, MapUtil.of(type, null));
+    Assertions.assertEquals(Set.of(db.iri(book)), types(db, b4));
+  }
+
+  static final String EX = "http://ex.org/";
+
+  Set<String> values(RDF4J db, String subject, String column) {
+    Set<String> res = new HashSet<>();
+    try (RepositoryConnection con = db.getConnection();
+        RepositoryResult<Statement> i =
+            con.getStatements(db.iri(EX + subject), db.iri(EX + column), null)) {
+      while (i.hasNext())
+        res.add(i.next().getObject().toString().replace("http://www.w3.org/2001/XMLSchema#", ""));
+    }
+    return res;
+  }
+
+  @Test
+  public void testReadDatatypes() throws Exception {
+    RDF4J db = db(Arrays.asList("/data/types.ttl"));
+    Map<String, Object> a = db.read(db.tables.get(EX + "T"), MapUtil.of("ID", EX + "a"));
+    // independent of the time zone of the server
+    Assertions.assertEquals("1990-01-02", a.get(EX + "born"));
+    Assertions.assertEquals("1990-01-02", a.get(EX + "zone"));
+    Assertions.assertEquals("1990-01-02T10:11:12", a.get(EX + "dateTime"));
+    Assertions.assertEquals(7, a.get(EX + "integer"));
+    Assertions.assertEquals(12345678901L, a.get(EX + "big"));
+    Assertions.assertEquals(3, a.get(EX + "nonNegative"));
+    Assertions.assertEquals(4, a.get(EX + "short"));
+    Assertions.assertEquals(2.5, a.get(EX + "float"));
+    Assertions.assertEquals(2001, a.get(EX + "year"));
+    Assertions.assertEquals("integer", prop(db, "T", "short").type);
+    Assertions.assertEquals("date", prop(db, "T", "born").dbType);
+    Assertions.assertEquals("date", prop(db, "T", "days").items.dbType);
+  }
+
+  /**
+   * writing back a record that went through JSON does not change it
+   */
+  @Test
+  public void testWriteBackDatatypes() throws Exception {
+    for (String language : new String[] {null, "en"}) {
+      RDF4J db = db(Arrays.asList("/data/types.ttl"), language);
+      Table t = db.tables.get(EX + "T");
+      Map<String, Object> key = MapUtil.of("ID", EX + "a");
+      Map<String, Set<String>> before = new HashMap<>();
+      for (String c : t.properties.keySet())
+        if (!c.equals("ID") && !c.equals(EX + "zone") && !(language != null && c.equals(EX + "text")))
+          before.put(c, values(db, "a", c.substring(EX.length())));
+      Map<String, Object> json = om.readValue(om.writeValueAsString(db.read(t, key)),
+          new TypeReference<Map<String, Object>>() {});
+      Assertions.assertTrue(db.update(t, key, json));
+      for (String c : before.keySet())
+        Assertions.assertEquals(before.get(c), values(db, "a", c.substring(EX.length())), c);
+    }
+  }
+
+  @Test
+  public void testWriteDatatypes() throws Exception {
+    RDF4J db = db(Arrays.asList("/data/types.ttl"), "en");
+    Table t = db.tables.get(EX + "T");
+    Map<String, Object> key = MapUtil.of("ID", EX + "b");
+    db.create(t, MapUtil.of("ID", EX + "b", EX + "born", "2000-02-03", EX + "days",
+        Arrays.asList("2000-02-03", "2000-02-04")));
+    Assertions.assertEquals(Set.of("\"2000-02-03\"^^<date>"), values(db, "b", "born"));
+    Assertions.assertEquals(Set.of("\"2000-02-03\"^^<date>", "\"2000-02-04\"^^<date>"),
+        values(db, "b", "days"));
+
+    for (Object[] i : new Object[][] {{"decimal", 2, "\"2\"^^<decimal>"},
+        {"decimal", 0.1, "\"0.1\"^^<decimal>"}, {"integer", 7.0, "\"7\"^^<integer>"},
+        {"integer", new java.math.BigInteger("123456789012345678901"),
+            "\"123456789012345678901\"^^<integer>"},
+        {"double", 2, "\"2\"^^<double>"}, {"year", 2002, "\"2002\"^^<gYear>"},
+        {"dateTime", "2000-02-03T10:11", "\"2000-02-03T10:11:00\"^^<dateTime>"},
+        {"born", "2000-02-03T00:00:00.000Z", "\"2000-02-03\"^^<date>"},
+        {"boolean", false, "\"false\"^^<boolean>"},
+        // text gets the language of the database, a column that is not known keeps the JSON type
+        {"text", "x", "\"x\"@en"}, {"new", 5, "\"5\"^^<int>"}}) {
+      db.update(t, key, MapUtil.of(EX + i[0], i[1]));
+      Assertions.assertEquals(Set.of(i[2]), values(db, "b", "" + i[0]));
+    }
+
+    // an invalid value changes nothing
+    for (Object[] i : new Object[][] {{"born", "yesterday"}, {"integer", 1.5},
+        {"decimal", "many"}}) {
+      Set<String> before = values(db, "b", "" + i[0]);
+      Assertions.assertThrows(IllegalArgumentException.class, () -> db.update(t, key,
+          new java.util.TreeMap<>(MapUtil.of(EX + "boolean", true, EX + i[0], i[1]))));
+      Assertions.assertEquals(before, values(db, "b", "" + i[0]));
+      Assertions.assertEquals(Set.of("\"false\"^^<boolean>"), values(db, "b", "boolean"));
+    }
+    Assertions.assertThrows(IllegalArgumentException.class,
+        () -> db.create(t, MapUtil.of("ID", EX + "c", EX + "born", "yesterday")));
+    Assertions.assertNull(db.read(t, MapUtil.of("ID", EX + "c")));
+  }
+
+  @Test
+  public void testFilterDatatypes() throws Exception {
+    RDF4J db = db(Arrays.asList("/data/types.ttl"));
+    Table t = db.tables.get(EX + "T");
+    // written by an earlier version
+    try (RepositoryConnection con = db.getConnection()) {
+      con.add(db.iri(EX + "old"), RDF.TYPE, db.iri(t));
+      con.add(db.iri(EX + "old"), db.iri(EX + "integer"), db.literal(7));
+      con.add(db.iri(EX + "old"), db.iri(EX + "born"), db.literal("1990-01-02"));
+    }
+    for (Object[] i : new Object[][] {{"integer", 7, 2}, {"born", "1990-01-02", 2},
+        {"days", "1991-01-02", 1}, {"decimal", 1.5, 1}, {"year", 2001, 1}, {"boolean", true, 1},
+        {"text", "text", 1}, {"text", "a \"quote\"", 0}, {"born", "yesterday", 0}})
+      Assertions.assertEquals(i[2],
+          db.all(t, null, 10, null, false, MapUtil.of(EX + i[0], i[1])).size(), "" + i[0]);
   }
 
   @Test

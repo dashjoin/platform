@@ -1,0 +1,30 @@
+@prefix ex:   <http://ex.org/> .
+@prefix owl:  <http://www.w3.org/2002/07/owl#> .
+@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+@prefix xsd:  <http://www.w3.org/2001/XMLSchema#> .
+
+ex:T a owl:Class .
+
+# the ontology defines the datatype
+ex:born rdfs:domain ex:T ; rdfs:range xsd:date ; owl:maxCardinality 1 .
+ex:days rdfs:domain ex:T ; rdfs:range xsd:date ; owl:maxCardinality 10 .
+ex:text rdfs:domain ex:T ; rdfs:range xsd:string ; owl:maxCardinality 1 .
+
+# the other columns are detected from the records
+ex:a a ex:T ;
+  ex:born "1990-01-02"^^xsd:date ;
+  ex:days "1990-01-02"^^xsd:date , "1991-01-02"^^xsd:date ;
+  ex:text "text" ;
+  ex:zone "1990-01-02Z"^^xsd:date ;
+  ex:dateTime "1990-01-02T10:11:12"^^xsd:dateTime ;
+  ex:decimal 1.5 ;
+  ex:integer 7 ;
+  ex:big 12345678901 ;
+  ex:double "1.5"^^xsd:double ;
+  ex:float "2.5"^^xsd:float ;
+  ex:nonNegative "3"^^xsd:nonNegativeInteger ;
+  ex:short "4"^^xsd:short ;
+  ex:year "2001"^^xsd:gYear ;
+  ex:month "2001-05"^^xsd:gYearMonth ;
+  ex:boolean true ;
+  ex:uri "http://x.org/"^^xsd:anyURI .

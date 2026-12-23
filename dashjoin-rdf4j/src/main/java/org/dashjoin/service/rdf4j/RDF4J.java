@@ -2,6 +2,8 @@ package org.dashjoin.service.rdf4j;
 
 import java.io.File;
 import java.io.InputStream;
+import java.math.BigDecimal;
+import java.math.BigInteger;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
@@ -38,6 +40,7 @@ import org.eclipse.rdf4j.model.Resource;
 import org.eclipse.rdf4j.model.Statement;
 import org.eclipse.rdf4j.model.Value;
 import org.eclipse.rdf4j.model.ValueFactory;
+import org.eclipse.rdf4j.model.datatypes.XMLDatatypeUtil;
 import org.eclipse.rdf4j.model.impl.SimpleValueFactory;
 import org.eclipse.rdf4j.model.vocabulary.OWL;
 import org.eclipse.rdf4j.model.vocabulary.RDF;
@@ -56,6 +59,7 @@ import org.eclipse.rdf4j.repository.sail.SailRepository;
 import org.eclipse.rdf4j.repository.sparql.SPARQLRepository;
 import org.eclipse.rdf4j.rio.RDFFormat;
 import org.eclipse.rdf4j.rio.Rio;
+import org.eclipse.rdf4j.rio.helpers.NTriplesUtil;
 import org.eclipse.rdf4j.sail.memory.MemoryStore;
 import org.eclipse.rdf4j.sail.nativerdf.NativeStore;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -99,6 +103,8 @@ public class RDF4J extends AbstractDatabase {
    */
   static final int KEYS_TIMEOUT = 30;
 
+  static final Pattern TIMEZONE = Pattern.compile("(Z|[+-]\\d\\d:\\d\\d)$");
+
   /**
    * a column in dj-label, see Template
    */
@@ -141,7 +147,7 @@ public class RDF4J extends AbstractDatabase {
   /**
    * value factory tied to the repo
    */
-  ValueFactory vf;
+  ValueFactory vf = SimpleValueFactory.getInstance();
 
   RepositoryConnection getConnection() throws RepositoryException {
     try {
@@ -167,32 +173,35 @@ public class RDF4J extends AbstractDatabase {
   Object object(Value object) {
     if (object instanceof Literal) {
       Literal literal = (Literal) object;
-      if (XSD.INTEGER.equals(literal.getDatatype()))
-        return literal.intValue();
-      if (XSD.INT.equals(literal.getDatatype()))
-        return literal.intValue();
-      if (XSD.LONG.equals(literal.getDatatype()))
-        return literal.longValue();
-      if (XSD.STRING.equals(literal.getDatatype()))
-        return literal.stringValue();
-      if (RDF.LANGSTRING.equals(literal.getDatatype()))
-        return literal.stringValue();
-      if (XSD.BOOLEAN.equals(literal.getDatatype()))
-        return literal.booleanValue();
-      if (XSD.DOUBLE.equals(literal.getDatatype()))
-        return literal.doubleValue();
-      if (XSD.DECIMAL.equals(literal.getDatatype()))
-        return literal.decimalValue();
-      if (XSD.DATE.equals(literal.getDatatype()))
-        return literal.calendarValue();
-      if (XSD.GYEAR.equals(literal.getDatatype()))
-        // the column's type is integer, see addProp
-        return literal.calendarValue().getYear();
-      if (XSD.DATETIME.equals(literal.getDatatype()))
-        return literal.calendarValue();
-      return literal.stringValue();
+      IRI type = literal.getDatatype();
+      String s = literal.stringValue();
+      try {
+        if (XMLDatatypeUtil.isIntegerDatatype(type))
+          return number(literal.integerValue());
+        if (XSD.DECIMAL.equals(type))
+          return literal.decimalValue();
+        if (XMLDatatypeUtil.isFloatingPointDatatype(type))
+          return literal.doubleValue();
+        if (XSD.BOOLEAN.equals(type))
+          return literal.booleanValue();
+        if (XSD.GYEAR.equals(type))
+          // the column's type is integer, see addProp
+          return literal.calendarValue().getYear();
+      } catch (IllegalArgumentException e) {
+        // not a valid value of this type
+        return s;
+      }
+      // dates are strings: a point in time would depend on the time zone of the server
+      return XSD.DATE.equals(type) ? TIMEZONE.matcher(s).replaceFirst("") : s;
     } else
       return string((Resource) object);
+  }
+
+  /**
+   * the smallest type that holds the number
+   */
+  static Number number(BigInteger i) {
+    return i.bitLength() < 32 ? (Number) i.intValue() : i.bitLength() < 64 ? i.longValue() : i;
   }
 
   IRI iri(Table t) {
@@ -208,8 +217,6 @@ public class RDF4J extends AbstractDatabase {
       o = "urn:_dj_source";
 
     String s = "" + o;
-    if (vf == null)
-      vf = SimpleValueFactory.getInstance();
     return vf.createIRI(s);
   }
 
@@ -241,7 +248,55 @@ public class RDF4J extends AbstractDatabase {
       return vf.createLiteral((Float) o);
     if (o instanceof Double)
       return vf.createLiteral((Double) o);
+    if (o instanceof BigInteger)
+      return vf.createLiteral((BigInteger) o);
+    if (o instanceof BigDecimal)
+      return vf.createLiteral((BigDecimal) o);
     throw new RuntimeException("Not implemented");
+  }
+
+  /**
+   * the datatype of the column (see addProp), null if it is not known or a text
+   */
+  static IRI datatype(Property p) {
+    if (p == null || p.dbType == null)
+      return null;
+    IRI type = SimpleValueFactory.getInstance().createIRI(XSD.NAMESPACE, p.dbType);
+    return XSD.STRING.equals(type) || !XMLDatatypeUtil.isBuiltInDatatype(type) ? null : type;
+  }
+
+  /**
+   * JSON has no dates and only one type of number: use the datatype of the column
+   */
+  Literal literal(Property p, Object o) {
+    IRI type = datatype(p);
+    if (type == null || o == null || o instanceof List || o instanceof Map || o instanceof Date)
+      return literal(o);
+    String s = ("" + o).trim();
+    try {
+      if (XMLDatatypeUtil.isIntegerDatatype(type))
+        s = new BigDecimal(s).toBigIntegerExact().toString();
+      else if (XSD.DECIMAL.equals(type))
+        s = new BigDecimal(s).toPlainString();
+      else if (XSD.GYEAR.equals(type) && o instanceof Number)
+        s = String.format("%04d", ((Number) o).intValue());
+      else if (XSD.DATE.equals(type))
+        // the time is not part of the value
+        s = s.replaceFirst("^(-?\\d{4,}-\\d\\d-\\d\\d)T.*$", "$1");
+      else if (XSD.DATETIME.equals(type))
+        // the seconds are required
+        s = s.replaceFirst("^(-?\\d{4,}-\\d\\d-\\d\\d)$", "$1T00:00")
+            .replaceFirst("(T\\d\\d:\\d\\d)(Z|[+-]\\d\\d:\\d\\d)?$", "$1:00$2");
+    } catch (ArithmeticException | NumberFormatException e) {
+      throw new IllegalArgumentException(invalid(p, o), e);
+    }
+    if (!XMLDatatypeUtil.isValidValue(s, type))
+      throw new IllegalArgumentException(invalid(p, o));
+    return vf.createLiteral(s, type);
+  }
+
+  static String invalid(Property p, Object o) {
+    return "Not a valid " + p.dbType + ": " + o + (p.name == null ? "" : ", column: " + p.name);
   }
 
   @Override
@@ -299,27 +354,49 @@ public class RDF4J extends AbstractDatabase {
 
     try (RepositoryConnection con = getConnection()) {
       IRI subject = iri(object.get("ID"));
+      Map<String, List<Value>> values = values(m, object);
       con.add(subject, RDF.TYPE, iri(m));
-      for (Entry<String, Object> entry : object.entrySet()) {
-        if (!entry.getKey().equals("ID")) {
-          if (entry.getValue() instanceof List) {
-            for (Object o : ((List<Object>) entry.getValue()))
-              con.add(subject, iri(entry.getKey()), value(m, entry.getKey(), o));
-          } else if (entry.getValue() != null)
-            con.add(subject, iri(entry.getKey()), value(m, entry.getKey(), entry.getValue()));
-        }
-      }
+      for (Entry<String, List<Value>> entry : values.entrySet())
+        for (Value v : entry.getValue())
+          con.add(subject, iri(entry.getKey()), v);
     }
   }
 
   Value value(Table m, String key, Object o) {
+    if (RDF.TYPE.stringValue().equals(key))
+      return iri(o);
     Property p = m.properties.get(key);
     if (p != null && p.items != null)
       p = p.items;
     if (p != null && (p.ref != null || "uri".equals(p.format)))
       return iri(o);
     else
-      return literal(o);
+      return literal(p, o);
+  }
+
+  /**
+   * the values of a column, empty for null
+   */
+  List<Value> values(Table m, String key, Object o) {
+    List<Value> res = new ArrayList<>();
+    if (o instanceof List) {
+      for (Object i : (List<?>) o)
+        res.add(value(m, key, i));
+    } else if (o != null)
+      res.add(value(m, key, o));
+    return res;
+  }
+
+  /**
+   * the values of all columns, computed before anything is written: an invalid value must not leave a
+   * partly written record
+   */
+  Map<String, List<Value>> values(Table m, Map<String, Object> object) {
+    Map<String, List<Value>> res = new LinkedHashMap<>();
+    for (Entry<String, Object> e : object.entrySet())
+      if (!e.getKey().equals("ID"))
+        res.put(e.getKey(), values(m, e.getKey(), e.getValue()));
+    return res;
   }
 
   @Override
@@ -355,26 +432,42 @@ public class RDF4J extends AbstractDatabase {
       IRI subject = iri(search.get("ID"));
       try (RepositoryResult<Statement> types = con.getStatements(subject, RDF.TYPE, iri(schema))) {
         if (types.hasNext()) {
-          for (Entry<String, Object> entry : object.entrySet()) {
-            if (!entry.getKey().equals("ID")) {
-              if (updateTranslation(con, schema, subject, entry.getKey(), entry.getValue()))
-                continue;
-              con.remove(subject, iri(entry.getKey()), null);
-              if (entry.getValue() instanceof List) {
-                for (Object o : ((List<Object>) entry.getValue()))
-                  con.add(subject, iri(entry.getKey()), value(schema, entry.getKey(), o));
-              } else {
-                if (entry.getValue() != null)
-                  con.add(subject, iri(entry.getKey()),
-                      value(schema, entry.getKey(), entry.getValue()));
-              }
+          for (Entry<String, List<Value>> entry : values(schema, object).entrySet()) {
+            if (RDF.TYPE.stringValue().equals(entry.getKey())) {
+              updateTypes(con, schema, subject, entry.getValue());
+              continue;
             }
+            if (updateTranslation(con, schema, subject, entry.getKey(),
+                object.get(entry.getKey())))
+              continue;
+            con.remove(subject, iri(entry.getKey()), null);
+            for (Value v : entry.getValue())
+              con.add(subject, iri(entry.getKey()), v);
           }
           return true;
         }
       }
     }
     return false;
+  }
+
+  /**
+   * replaces the other types of the record. They are the ones read shows: the type of the table is
+   * kept, since the record would disappear from it, as well as blank nodes
+   */
+  void updateTypes(RepositoryConnection con, Table schema, IRI subject, List<Value> value) {
+    Set<Value> types = new LinkedHashSet<>(value);
+    List<Statement> old = new ArrayList<>();
+    try (RepositoryResult<Statement> i = con.getStatements(subject, RDF.TYPE, null)) {
+      while (i.hasNext())
+        old.add(i.next());
+    }
+    for (Statement s : old)
+      if (!(s.getObject() instanceof BNode) && !s.getObject().equals(iri(schema))
+          && !types.remove(s.getObject()))
+        con.remove(subject, RDF.TYPE, s.getObject());
+    for (Value type : types)
+      con.add(subject, RDF.TYPE, type);
   }
 
   /**
@@ -387,7 +480,7 @@ public class RDF4J extends AbstractDatabase {
       Object value) {
     Property p = schema.properties.get(key);
     if (!(value instanceof String) || p == null || p.ref != null || "uri".equals(p.format)
-        || "array".equals(p.type))
+        || "array".equals(p.type) || datatype(p) != null)
       return false;
     List<Literal> literals = new ArrayList<>();
     try (RepositoryResult<Statement> i = con.getStatements(subject, iri(key), null)) {
@@ -497,7 +590,7 @@ public class RDF4J extends AbstractDatabase {
     String srt = sort == null ? ""
         : (group ? " group by ?s" : "") + " order by " + (descending ? "desc" : "asc") + "("
             + (group ? "?sort" : "?s") + ")";
-    String select = group ? "?s (" + (descending ? "max" : "min") + "(?v) as ?sort)" : "?s";
+    String select = group ? "?s (" + (descending ? "max" : "min") + "(?v) as ?sort)" : "distinct ?s";
     String w = where(s, arguments);
     try (RepositoryConnection con = getConnection()) {
       Map<String, Map<String, Object>> table = new HashMap<>();
@@ -549,6 +642,7 @@ public class RDF4J extends AbstractDatabase {
    */
   String where(Table s, Map<String, Object> arguments) {
     String w = "";
+    int n = 0;
     if (arguments != null)
       for (Entry<String, Object> a : arguments.entrySet()) {
         if (a.getValue() instanceof List) {
@@ -564,8 +658,22 @@ public class RDF4J extends AbstractDatabase {
           w = w + " . filter (?s = <" + iri(a.getValue() + ">)");
           continue;
         }
-        if (ref == null)
-          w = w + " . ?s <" + iri(a.getKey()) + "> " + literal(a.getValue());
+        if (ref == null) {
+          // earlier versions did not use the datatype of the column: find these values, too
+          Set<String> values = new LinkedHashSet<>();
+          try {
+            values.add(NTriplesUtil
+                .toNTriplesString(literal(prop.items == null ? prop : prop.items, a.getValue())));
+          } catch (IllegalArgumentException e) {
+            // there is no such value
+          }
+          values.add(NTriplesUtil.toNTriplesString(literal(a.getValue())));
+          String v = "?f" + n++;
+          w = w + (values.size() == 1
+              ? " . ?s <" + iri(a.getKey()) + "> " + values.iterator().next()
+              : " . values " + v + " { " + String.join(" ", values) + " } ?s <" + iri(a.getKey())
+                  + "> " + v);
+        }
         else
           w = w + " . ?s <" + iri(a.getKey()) + "> <" + iri(a.getValue()) + ">";
       }
@@ -1339,40 +1447,21 @@ public class RDF4J extends AbstractDatabase {
 
     String type = datatype.stringValue();
     if (type.startsWith("http://www.w3.org/2001/XMLSchema#")) {
-      if ("http://www.w3.org/2001/XMLSchema#integer".equals(type))
+      // used when writing, see literal
+      ap.put("dbType", datatype.getLocalName());
+      if (XMLDatatypeUtil.isIntegerDatatype(datatype) || XSD.GYEAR.equals(datatype))
         ap.put("type", "integer");
-      else if ("http://www.w3.org/2001/XMLSchema#positiveInteger".equals(type))
-        ap.put("type", "integer");
-      else if ("http://www.w3.org/2001/XMLSchema#nonNegativeInteger".equals(type))
-        ap.put("type", "integer");
-      else if ("http://www.w3.org/2001/XMLSchema#gYear".equals(type))
-        ap.put("type", "integer");
-      else if ("http://www.w3.org/2001/XMLSchema#decimal".equals(type))
+      else if (XSD.DECIMAL.equals(datatype) || XMLDatatypeUtil.isFloatingPointDatatype(datatype))
         ap.put("type", "number");
-      else if ("http://www.w3.org/2001/XMLSchema#boolean".equals(type))
+      else if (XSD.BOOLEAN.equals(datatype))
         ap.put("type", "boolean");
-      else if ("http://www.w3.org/2001/XMLSchema#double".equals(type))
-        ap.put("type", "number");
-      else if ("http://www.w3.org/2001/XMLSchema#float".equals(type))
-        ap.put("type", "number");
-      else if ("http://www.w3.org/2001/XMLSchema#date".equals(type)) {
-        ap.put("widget", "date");
-        ap.put("type", "string");
-      } else if ("http://www.w3.org/2001/XMLSchema#anyURI".equals(type))
-        ap.put("type", "string");
-      else if ("http://www.w3.org/2001/XMLSchema#string".equals(type))
-        ap.put("type", "string");
-      else if ("http://www.w3.org/2001/XMLSchema#dateTime".equals(type))
-        ap.put("type", "string");
-      else if ("http://www.w3.org/2001/XMLSchema#gYearMonth".equals(type))
-        ap.put("type", "string");
-      else if ("http://www.w3.org/2001/XMLSchema#gMonthDay".equals(type))
-        ap.put("type", "string");
-      else if ("http://www.w3.org/2001/XMLSchema#Literal".equals(type))
-        ap.put("type", "string");
       else {
         ap.put("type", "string");
-        log.warning("unknown type: " + type);
+        if (XSD.DATE.equals(datatype))
+          ap.put("widget", "date");
+        else if (!XMLDatatypeUtil.isBuiltInDatatype(datatype)
+            && !type.equals(XSD.NAMESPACE + "Literal"))
+          log.warning("unknown type: " + type);
       }
     } else if (RDF.LANGSTRING.equals(datatype) || RDFS.LITERAL.equals(datatype))
       ap.put("type", "string");

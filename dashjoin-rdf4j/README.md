@@ -116,6 +116,9 @@ docker run --name rdf4j -p 8082:8082 -v "$PWD":/deployments/upload -e DASHJOIN_D
 If neither the ontology nor the hints define the cardinality, the inspected records decide: a column has a single value if no record has several values.
 Links to classes that are not a table are shown as a plain URI.
 
+Values are written with the datatype of the column: the `rdfs:range` in the ontology or the hints, else the one found in the records, e.g. `xsd:date` or `xsd:decimal`.
+A value that is not valid for this datatype is rejected. Dates are not converted to the time zone of the server.
+
 If the records of a class cannot be inspected, e.g. because the query takes too long, the driver logs a warning and uses the ontology and the hints only.
 Columns the ontology does not define are missing in this case, and those without a cardinality are lists. Use hints to complete the ontology, for instance with the record label:
 
