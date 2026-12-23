@@ -126,6 +126,43 @@ Columns the ontology does not define are missing in this case, and those without
 rdfs:label rdfs:domain ex:Person, ex:Book ; rdfs:range xsd:string ; owl:maxCardinality 1 .
 ```
 
+## Loading data that changes
+
+In RDF, creating a record that already exists adds the new values to the old ones. An ETL that runs repeatedly can therefore show outdated values next to the new ones.
+To avoid this, load the data into its own named graph (context) and replace it with every run. The driver offers two special queries for this. Add them to the query catalog:
+
+```
+{"ID": "replaceContext", "type": "write", "query": "replaceContext"}
+{"ID": "addToContext", "type": "write", "query": "addToContext"}
+```
+
+`replaceContext` deletes the contents of the context and writes the new records. `addToContext` only adds records.
+Both write everything in a single transaction. If one record is not valid, nothing is changed. They return the number of records that were written.
+Use them in an expression, e.g. of an Invoke function:
+
+```
+$query('rdf', 'replaceContext', {
+  'context': 'urn:hr',
+  'data': {
+    'http://example.org/Person': $openJson(url).{
+      'ID': 'http://example.org/' & id,
+      'http://example.org/salary': salary
+    }
+  }
+})
+```
+
+The keys of `data` are the names of the tables, which must exist. Statements about the same resources in other contexts are kept.
+
+Large amounts of data can be loaded in chunks: call `replaceContext` with the first chunk (or without records: `'data': {}`) and `addToContext` with the others.
+In this case, the context is incomplete until the last chunk is written. A request can have up to 10 MB, see `quarkus.http.limits.max-body-size`.
+
+Please note:
+
+* Treat the data as read-only: a value that is edited in Dashjoin moves to the default graph, and the next run adds the original value again
+* The records are read from all contexts. Some databases only query the default graph unless they are configured otherwise, e.g. Fuseki and Stardog
+* The roles of the catalog query determine who can write. The write roles of the tables are not checked
+
 ## Labels
 
 The driver maps `rdfs:label` to the table's record label (dj-label). If a class has no `rdfs:label`, `skos:prefLabel` or another

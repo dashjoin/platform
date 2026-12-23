@@ -103,6 +103,13 @@ public class RDF4J extends AbstractDatabase {
    */
   static final int KEYS_TIMEOUT = 30;
 
+  /**
+   * special queries that write into a named graph (context), see writeContext
+   */
+  static final String REPLACE_CONTEXT = "replaceContext";
+
+  static final String ADD_TO_CONTEXT = "addToContext";
+
   static final Pattern TIMEZONE = Pattern.compile("(Z|[+-]\\d\\d:\\d\\d)$");
 
   /**
@@ -302,6 +309,10 @@ public class RDF4J extends AbstractDatabase {
   @Override
   public List<Map<String, Object>> query(QueryMeta info, Map<String, Object> arguments)
       throws Exception {
+    String query = info.query == null ? null : info.query.trim();
+    if (REPLACE_CONTEXT.equals(query) || ADD_TO_CONTEXT.equals(query))
+      return List.of(MapUtil.of("records",
+          writeContext(arguments, REPLACE_CONTEXT.equals(query))));
     return queryInternal(info, arguments, false, null);
   }
 
@@ -360,6 +371,66 @@ public class RDF4J extends AbstractDatabase {
         for (Value v : entry.getValue())
           con.add(subject, iri(entry.getKey()), v);
     }
+  }
+
+  /**
+   * writes records into a context. This is a single transaction: nothing is changed if one of the
+   * records is not valid
+   * 
+   * @param arguments context: URI of the context, data: map of table names to records
+   * @param replace whether to delete the previous contents of the context
+   * @return the number of records
+   */
+  int writeContext(Map<String, Object> arguments, boolean replace) throws Exception {
+    Object name = arguments == null ? null : arguments.get("context");
+    if (!(name instanceof String) || ((String) name).isBlank())
+      throw new IllegalArgumentException("Please provide the argument context");
+    if (!(arguments.get("data") instanceof Map))
+      throw new IllegalArgumentException(
+          "Please provide the argument data: {table: [records]}");
+
+    int count = 0;
+    IRI context = iri(name);
+    try (RepositoryConnection con = getConnection()) {
+      con.begin();
+      try {
+        if (replace)
+          con.clear(context);
+        for (Entry<?, ?> e : ((Map<?, ?>) arguments.get("data")).entrySet()) {
+          Table m = tables.get(e.getKey());
+          if (m == null || m.name == null)
+            throw new IllegalArgumentException("Table not found: " + e.getKey());
+          // JSONata turns a list with one record into the record
+          for (Object row : e.getValue() instanceof List ? (List<?>) e.getValue()
+              : Collections.singletonList(e.getValue())) {
+            if (row == null)
+              continue;
+            if (!(row instanceof Map))
+              throw new IllegalArgumentException("Not a record: " + row);
+            @SuppressWarnings("unchecked")
+            Map<String, Object> object = new LinkedHashMap<>((Map<String, Object>) row);
+            if (object.get("ID") == null)
+              throw new IllegalArgumentException("URI must be specified via the ID property");
+            try {
+              cast(m, object);
+              IRI subject = iri(object.get("ID"));
+              con.add(subject, RDF.TYPE, iri(m), context);
+              for (Entry<String, List<Value>> entry : values(m, object).entrySet())
+                for (Value v : entry.getValue())
+                  con.add(subject, iri(entry.getKey()), v, context);
+            } catch (IllegalArgumentException ex) {
+              throw new IllegalArgumentException(object.get("ID") + ": " + ex.getMessage(), ex);
+            }
+            count++;
+          }
+        }
+        con.commit();
+      } finally {
+        if (con.isActive())
+          con.rollback();
+      }
+    }
+    return count;
   }
 
   Value value(Table m, String key, Object o) {
