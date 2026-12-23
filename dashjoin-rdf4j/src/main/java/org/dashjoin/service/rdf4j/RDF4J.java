@@ -2,8 +2,6 @@ package org.dashjoin.service.rdf4j;
 
 import java.io.File;
 import java.io.InputStream;
-import java.net.URLEncoder;
-import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
@@ -58,12 +56,6 @@ import org.eclipse.rdf4j.rio.Rio;
 import org.eclipse.rdf4j.sail.memory.MemoryStore;
 import org.eclipse.rdf4j.sail.nativerdf.NativeStore;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import com.inova8.intelligentgraph.constants.IntelligentGraphConstants;
-import com.inova8.intelligentgraph.dashjoin.PathSteps;
-import com.inova8.intelligentgraph.model.Thing;
-import com.inova8.intelligentgraph.path.Path;
-import com.inova8.intelligentgraph.results.PathResults;
-import com.inova8.intelligentgraph.vocabulary.PATHQL;
 import jakarta.ws.rs.core.Context;
 import jakarta.ws.rs.core.SecurityContext;
 import java.util.logging.Logger;
@@ -607,71 +599,16 @@ public class RDF4J extends AbstractDatabase {
   @SuppressWarnings("unchecked")
   public List<Map<String, Object>> queryGraph(QueryMeta info, Map<String, Object> arguments)
       throws Exception {
-    List<Map<String, Object>> res = new ArrayList<>();
-    String[] queryParts = info.query.split(IntelligentGraphConstants.PATH_QL_REGEX);
-    switch (queryParts[0]) {
-      case "getFact":
-      case "getFacts":
-        break;
-      case "getPath":
-      case "getPaths":
-        IRI predicate = iri(
-            PATHQL.NAMESPACE + URLEncoder.encode(info.query, StandardCharsets.UTF_8.toString()));
-        // PathQL queries have an implicit subject and object parameter (subject is optionally null)
-        IRI subject = arguments == null || arguments.get("subject") == null ? null
-            : iri(arguments.get("subject"));
-        Value object = arguments == null || arguments.get("object") == null ? null
-            : iri(arguments.get("object"));
-        PathResults pathsIterator = null;
-        try (RepositoryConnection con = getConnection()) {
-          RepositoryResult<Statement> resultsIterator =
-              con.getStatements(subject, predicate, object);
-          Thing subjectThing = subject == null ? null : Thing.create(null, subject, null);
-          pathsIterator = new PathResults(resultsIterator, subjectThing, null, null);
-
-          while (pathsIterator.hasNext()) {
-            Path path = pathsIterator.next();
-            PathSteps pathSteps = new PathSteps(info.database, path);
-            @SuppressWarnings("rawtypes")
-            // assume an implicit path variable
-            Map row = MapUtil.of("path", pathSteps);
-            res.add(row);
-          }
-        } finally {
-          // exceptions are thrown but close iter in all cases
-          if (pathsIterator != null)
-            pathsIterator.close();
-        }
-        break;
-      default:
-        res = queryInternal(info, arguments, true);
-
-    }
-    return res;
+    return queryInternal(info, arguments, true);
   }
 
   @Override
   @SuppressWarnings("unchecked")
   public Map<String, Object> connectAndCollectMetadata() throws Exception {
-    // IntelligentGraphConfig intelligentGraphConfig = null;
-    // IntelligentGraphFactory intelligentGraphFactory;
-    // IntelligentGraphSail intelligentGraphSail;
     if ("memory".equals(mode)) {
-      // intelligentGraphConfig = new IntelligentGraphConfig();
-      // intelligentGraphFactory = new IntelligentGraphFactory();
-      // intelligentGraphSail =
-      // (IntelligentGraphSail) intelligentGraphFactory.getSail(intelligentGraphConfig);
-      // intelligentGraphSail.setBaseSail(new MemoryStore());
-      // _cp = new SailRepository(intelligentGraphSail);
       _cp = new SailRepository(new MemoryStore());
     }
     if ("local".equals(mode)) {
-      // intelligentGraphConfig = new IntelligentGraphConfig();
-      // intelligentGraphFactory = new IntelligentGraphFactory();
-      // intelligentGraphSail =
-      // (IntelligentGraphSail) intelligentGraphFactory.getSail(intelligentGraphConfig);
-      // intelligentGraphSail.setBaseSail(new NativeStore(new File(folder)));
-      // _cp = new SailRepository(intelligentGraphSail);
       _cp = new SailRepository(new NativeStore(new File(folder)));
     }
     if ("sesame".equals(mode)) {
@@ -808,76 +745,73 @@ public class RDF4J extends AbstractDatabase {
 
       // scan props using one sample
       log.info("scannning data...");
-      for (Entry<String, Object> cls : meta.entrySet())
-        try (RepositoryResult<Statement> types =
-            con.getStatements(null, RDF.TYPE, iri(cls.getKey()))) {
+      for (Entry<String, Object> cls : meta.entrySet()) {
+        Map<String, Object> table = (Map<String, Object>) cls.getValue();
+        Map<String, Object> properties = (Map<String, Object>) table.get("properties");
+        // one query, since the sample can be a blank node which SPARQL endpoints cannot look up
+        TupleQuery sample = con.prepareTupleQuery("select ?p ?o where { ?s ?p ?o . "
+            + "{ select ?s where { ?s a <" + iri(cls.getKey()) + "> } limit 1 } }");
+        try (TupleQueryResult columns = sample.evaluate()) {
 
-          if (types.hasNext()) {
-            Statement type = types.next();
-            Map<String, Object> table = (Map<String, Object>) cls.getValue();
-            Map<String, Object> properties = (Map<String, Object>) table.get("properties");
-            try (RepositoryResult<Statement> columns =
-                con.getStatements(type.getSubject(), null, null)) {
+          // list of detected props that will be added to / enhances the ontology
+          Map<IRI, ColType> cols = new LinkedHashMap<>();
+          while (columns.hasNext()) {
+            BindingSet column = columns.next();
+            IRI predicate = (IRI) column.getValue("p");
+            Value object = column.getValue("o");
 
-              // list of detected props that will be added to / enhances the ontology
-              Map<IRI, ColType> cols = new LinkedHashMap<>();
-              while (columns.hasNext()) {
-                Statement column = columns.next();
+            if (predicate.equals(RDF.TYPE))
+              continue;
 
-                if (column.getPredicate().equals(RDF.TYPE))
-                  continue;
+            ColType col = cols.get(predicate);
+            String lang =
+                object instanceof Literal ? ((Literal) object).getLanguage().orElse("") : "";
+            if (col != null) {
+              // predicate appears again => must be array unless it is a translation
+              if (!col.languages.add(lang))
+                col.array = true;
+            } else {
+              col = new ColType();
+              col.languages.add(lang);
+              col.sample = object;
+              col.array = false;
+              cols.put(predicate, col);
+            }
+          }
 
-                ColType col = cols.get(column.getPredicate());
-                String lang = column.getObject() instanceof Literal
-                    ? ((Literal) column.getObject()).getLanguage().orElse("")
-                    : "";
-                if (col != null) {
-                  // predicate appears again => must be array unless it is a translation
-                  if (!col.languages.add(lang))
-                    col.array = true;
-                } else {
-                  col = new ColType();
-                  col.languages.add(lang);
-                  col.sample = column.getObject();
-                  col.array = false;
-                  cols.put(column.getPredicate(), col);
-                }
+          for (Entry<IRI, ColType> e : cols.entrySet()) {
+            Map<String, Object> property =
+                (Map<String, Object>) properties.get(e.getKey().stringValue());
+            if (property == null) {
+              // prop is not yet in the ontology
+              Value value = e.getValue().sample;
+              if (value instanceof Literal)
+                addProp((String) table.get("ID"), e.getKey(), properties,
+                    ((Literal) value).getDatatype(), e.getValue().array);
+              else if (value instanceof IRI) {
+                IRI t = getType((IRI) value);
+                if (t != null)
+                  addProp((String) table.get("ID"), e.getKey(), properties, t,
+                      e.getValue().array);
               }
+            } else {
+              // check cardinality
+              if (property.get("type").equals("array"))
+                if (!e.getValue().array) {
+                  // data suggests single value - retract array type
+                  Map<String, Object> items = (Map<String, Object>) property.remove("items");
+                  property.putAll(items);
 
-              for (Entry<IRI, ColType> e : cols.entrySet()) {
-                Map<String, Object> property =
-                    (Map<String, Object>) properties.get(e.getKey().stringValue());
-                if (property == null) {
-                  // prop is not yet in the ontology
-                  Value value = e.getValue().sample;
-                  if (value instanceof Literal)
-                    addProp((String) table.get("ID"), e.getKey(), properties,
-                        ((Literal) value).getDatatype(), e.getValue().array);
-                  else if (value instanceof IRI) {
-                    IRI t = getType((IRI) value);
-                    if (t != null)
-                      addProp((String) table.get("ID"), e.getKey(), properties, t,
-                          e.getValue().array);
-                  }
-                } else {
-                  // check cardinality
-                  if (property.get("type").equals("array"))
-                    if (!e.getValue().array) {
-                      // data suggests single value - retract array type
-                      Map<String, Object> items = (Map<String, Object>) property.remove("items");
-                      property.putAll(items);
-
-                      // change display props also - see addProp below
-                      // https://github.com/dashjoin/platform/issues/94
-                      property.remove("layout");
-                      if (property.remove("displayWith") != null)
-                        property.put("displayWith", "fkln");
-                    }
+                  // change display props also - see addProp below
+                  // https://github.com/dashjoin/platform/issues/94
+                  property.remove("layout");
+                  if (property.remove("displayWith") != null)
+                    property.put("displayWith", "fkln");
                 }
-              }
             }
           }
         }
+      }
 
       setLabels(con, meta);
       setTitles(con, meta);
@@ -1123,6 +1057,11 @@ public class RDF4J extends AbstractDatabase {
    * we cannot link to blank nodes, use a valid IRI in the neighborhood
    */
   public IRI getIRI(BNode bnode) {
+
+    // BNode references not supported by SPARQL end-points
+    if ("client".equals(mode))
+      return null;
+
     try (RepositoryConnection con = getConnection()) {
       try (RepositoryResult<Statement> out = con.getStatements(null, null, bnode)) {
         while (out.hasNext()) {

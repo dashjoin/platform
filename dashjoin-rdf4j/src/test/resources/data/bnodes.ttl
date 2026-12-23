@@ -1,0 +1,6 @@
+@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+@prefix e: <http://ex.org/> .
+
+e:Address a rdfs:Class .
+e:Person a rdfs:Class .
+e:1 a e:Person ; e:name "Joe" ; e:address [ a e:Address ; e:city "Berlin" ] .
