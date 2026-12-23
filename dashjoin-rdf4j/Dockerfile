@@ -1,54 +1,38 @@
 ####
-# This Dockerfile is used in order to build a container that runs the Quarkus application in JVM mode
+# Runs the RDF4J database driver as its own container (see README.md)
 #
 # Before building the container image run:
 #
-# ./mvnw package
+# mvn install -Denforcer.skip
 #
 # Then, build the image with:
 #
-# docker build -t dashjoin/dj-community .
+# docker build -t dashjoin/rdf4j .
 #
 # Then run the container using:
 #
-# docker run -i --rm -p 8080:8080 dashjoin/dj-community
+# docker run -i --rm -p 8082:8082 dashjoin/rdf4j
 #
-# If you want to include the debug port into your docker image
-# you will have to expose the debug port (default 5005) like this :  EXPOSE 8080 5050
+# JVM options can be added using the environment variable JAVA_OPTS_APPEND, e.g. to debug:
 #
-# Then run the container using :
-#
-# docker run -i --rm -p 8080:8080 -p 5005:5005 -e JAVA_ENABLE_DEBUG="true" dashjoin/dj-community
-#
+# docker run -i --rm -p 8082:8082 -p 5005:5005 -e JAVA_OPTS_APPEND="-agentlib:jdwp=transport=dt_socket,server=y,suspend=n,address=*:5005" dashjoin/rdf4j
 ###
-FROM registry.access.redhat.com/ubi8/ubi-minimal:8.3 
+# same base image as dashjoin/platform
+FROM eclipse-temurin:25-jre-ubi10-minimal
 
-ARG JAVA_PACKAGE=java-11-openjdk-headless
-ARG RUN_JAVA_VERSION=1.3.8
-ENV LANG='en_US.UTF-8' LANGUAGE='en_US:en'
-# Install java and the run-java script
-# Also set up permissions for user `1001`
-RUN microdnf install curl ca-certificates ${JAVA_PACKAGE} \
-    && microdnf update \
-    && microdnf clean all \
-    && mkdir /deployments \
-    && chown 1001 /deployments \
-    && chmod "g+rwX" /deployments \
-    && chown 1001:root /deployments \
-    && curl https://repo1.maven.org/maven2/io/fabric8/run-java-sh/${RUN_JAVA_VERSION}/run-java-sh-${RUN_JAVA_VERSION}-sh.sh -o /deployments/run-java.sh \
-    && chown 1001 /deployments/run-java.sh \
-    && chmod 540 /deployments/run-java.sh \
-    && echo "securerandom.source=file:/dev/urandom" >> /etc/alternatives/jre/lib/security/java.security
+ENV LANGUAGE='en_US:en'
 
-# Configure the JAVA_OPTIONS, you can add -XshowSettings:vm to also display the heap size.
-ENV JAVA_OPTIONS="-Dquarkus.http.host=0.0.0.0 -Djava.util.logging.manager=org.jboss.logmanager.LogManager"
 # We make four distinct layers so if there are application changes the library layers can be re-used
-COPY --chown=1001 target/quarkus-app/lib/ /deployments/lib/
-COPY --chown=1001 target/quarkus-app/*.jar /deployments/
-COPY --chown=1001 target/quarkus-app/app/ /deployments/app/
-COPY --chown=1001 target/quarkus-app/quarkus/ /deployments/quarkus/
+COPY target/quarkus-app/lib/ /deployments/lib/
+COPY target/quarkus-app/*.jar /deployments/
+COPY target/quarkus-app/app/ /deployments/app/
+COPY target/quarkus-app/quarkus/ /deployments/quarkus/
+
+# Owned by the user so that a local RDF store (dashjoin.database.folder) can be created in it
+RUN chown 1001:1001 /deployments
+WORKDIR /deployments
 
 EXPOSE 8082
-USER 1001
+USER 1001:1001
 
-ENTRYPOINT [ "/deployments/run-java.sh" ]
+ENTRYPOINT [ "sh", "-c", "exec java -XX:MaxRAMPercentage=80 -Dquarkus.http.host=0.0.0.0 -Djava.util.logging.manager=org.jboss.logmanager.LogManager $JAVA_OPTS_APPEND -jar quarkus-run.jar" ]

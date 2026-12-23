@@ -1,19 +1,15 @@
-# make sure dashjoin-sdk is built
-cd ..
-mvn install
-cd dashjoin-rdf4j
+#!/bin/sh
+# Builds dashjoin/rdf4j for amd64 and arm64 and publishes it to Docker Hub
+# (as the given version and latest). Requires docker login.
+#
+# usage: ./build.sh 7.2.1
+set -e
+VERSION=${1:?usage: ./build.sh <version>}
+cd "$(dirname "$0")"
 
-mvn install -Denforcer.skip
-docker build -t dashjoin/rdf4j .
-docker push dashjoin/rdf4j:latest
-docker tag dashjoin/rdf4j:latest gcr.io/djfire-1946d/rdf4j
-docker push gcr.io/djfire-1946d/rdf4j
+# make sure dashjoin-core and dashjoin-sdk are built
+(cd .. && mvn install -Denforcer.skip -pl dashjoin-core,dashjoin-sdk -am)
+mvn clean install -Denforcer.skip
 
-# also publish the container under the release version name (in addition to latest)
-docker tag dashjoin/rdf4j:latest dashjoin/rdf4j:2.5.3
-docker push dashjoin/rdf4j:2.5.3
-
-docker tag dashjoin/rdf4j:latest gcr.io/djfire-1946d/rdf4j:2.5.3
-docker push gcr.io/djfire-1946d/rdf4j:2.5.3
-
-# on gcr, can use the UI
+docker buildx build --platform linux/amd64,linux/arm64 \
+  -t dashjoin/rdf4j:$VERSION -t dashjoin/rdf4j:latest --push .

@@ -12,10 +12,10 @@ import java.util.Date;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Map.Entry;
-import java.util.Optional;
 import java.util.Set;
 import org.dashjoin.model.AbstractDatabase;
 import org.dashjoin.model.Property;
@@ -32,6 +32,7 @@ import org.dashjoin.util.Template;
 import org.eclipse.rdf4j.model.BNode;
 import org.eclipse.rdf4j.model.IRI;
 import org.eclipse.rdf4j.model.Literal;
+import org.eclipse.rdf4j.model.Namespace;
 import org.eclipse.rdf4j.model.Resource;
 import org.eclipse.rdf4j.model.Statement;
 import org.eclipse.rdf4j.model.Value;
@@ -40,6 +41,7 @@ import org.eclipse.rdf4j.model.impl.SimpleValueFactory;
 import org.eclipse.rdf4j.model.vocabulary.OWL;
 import org.eclipse.rdf4j.model.vocabulary.RDF;
 import org.eclipse.rdf4j.model.vocabulary.RDFS;
+import org.eclipse.rdf4j.model.vocabulary.SKOS;
 import org.eclipse.rdf4j.model.vocabulary.XSD;
 import org.eclipse.rdf4j.query.BindingSet;
 import org.eclipse.rdf4j.query.TupleQuery;
@@ -55,6 +57,7 @@ import org.eclipse.rdf4j.rio.RDFFormat;
 import org.eclipse.rdf4j.rio.Rio;
 import org.eclipse.rdf4j.sail.memory.MemoryStore;
 import org.eclipse.rdf4j.sail.nativerdf.NativeStore;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.inova8.intelligentgraph.constants.IntelligentGraphConstants;
 import com.inova8.intelligentgraph.dashjoin.PathSteps;
 import com.inova8.intelligentgraph.model.Thing;
@@ -83,6 +86,11 @@ public class RDF4J extends AbstractDatabase {
    * if a literal property is defined to have a single value, prefer this language
    */
   public String language;
+
+  /**
+   * additional namespaces (prefix=uri) that shorten the URIs of classes without an rdfs:label
+   */
+  public List<String> namespaces;
 
   public String username;
 
@@ -144,7 +152,8 @@ public class RDF4J extends AbstractDatabase {
       if (XSD.DATE.equals(literal.getDatatype()))
         return literal.calendarValue();
       if (XSD.GYEAR.equals(literal.getDatatype()))
-        return literal.calendarValue();
+        // the column's type is integer, see addProp
+        return literal.calendarValue().getYear();
       if (XSD.DATETIME.equals(literal.getDatatype()))
         return literal.calendarValue();
       return literal.stringValue();
@@ -274,13 +283,14 @@ public class RDF4J extends AbstractDatabase {
     try (RepositoryConnection con = getConnection()) {
       try (RepositoryResult<Statement> i = con.getStatements(iri(search.get("ID")), null, null)) {
         Map<String, Object> res = new HashMap<>();
-        boolean found = false;
-        while (i.hasNext()) {
-          found = true;
-          Statement x = i.next();
+        List<Statement> statements = new ArrayList<>();
+        while (i.hasNext())
+          statements.add(i.next());
+        // preferred language first, see add
+        statements.sort(Comparator.comparingInt(x -> rank(x.getObject())));
+        for (Statement x : statements)
           add(s, res, x.getPredicate(), x.getObject(), true);
-        }
-        if (found) {
+        if (!statements.isEmpty()) {
           res.put("ID", search.get("ID"));
           return res;
         } else
@@ -303,6 +313,8 @@ public class RDF4J extends AbstractDatabase {
         if (types.hasNext()) {
           for (Entry<String, Object> entry : object.entrySet()) {
             if (!entry.getKey().equals("ID")) {
+              if (updateTranslation(con, schema, subject, entry.getKey(), entry.getValue()))
+                continue;
               con.remove(subject, iri(entry.getKey()), null);
               if (entry.getValue() instanceof List) {
                 for (Object o : ((List<Object>) entry.getValue()))
@@ -319,6 +331,54 @@ public class RDF4J extends AbstractDatabase {
       }
     }
     return false;
+  }
+
+  /**
+   * single value properties show one of several translations (see rank). Replaces only this one and
+   * keeps the others as well as its language tag
+   * 
+   * @return false if the property has no language tagged values
+   */
+  boolean updateTranslation(RepositoryConnection con, Table schema, IRI subject, String key,
+      Object value) {
+    Property p = schema.properties.get(key);
+    if (!(value instanceof String) || p == null || p.ref != null || "array".equals(p.type))
+      return false;
+    List<Literal> literals = new ArrayList<>();
+    try (RepositoryResult<Statement> i = con.getStatements(subject, iri(key), null)) {
+      while (i.hasNext()) {
+        Value v = i.next().getObject();
+        if (v instanceof Literal)
+          literals.add((Literal) v);
+      }
+    }
+    if (literals.stream().allMatch(l -> l.getLanguage().isEmpty()))
+      return false;
+    literals.sort(Comparator.comparingInt(this::rank));
+    Literal shown = literals.get(0);
+    if (value.equals(object(shown)))
+      return true;
+    for (Literal l : literals)
+      if (l.getLanguage().equals(shown.getLanguage()))
+        con.remove(subject, iri(key), l);
+    con.add(subject, iri(key),
+        shown.getLanguage().isPresent()
+            ? vf.createLiteral((String) value, shown.getLanguage().get())
+            : literal(value));
+    return true;
+  }
+
+  /**
+   * order of preference if a single value property has values in several languages: the database
+   * language, no language, any other
+   */
+  int rank(Value value) {
+    if (!(value instanceof Literal))
+      return 0;
+    String lang = ((Literal) value).getLanguage().orElse(null);
+    if (lang == null)
+      return language == null ? 0 : 1;
+    return lang.equals(language) ? 0 : 2;
   }
 
   @Override
@@ -384,11 +444,15 @@ public class RDF4J extends AbstractDatabase {
       boolean descending, Map<String, Object> arguments) throws Exception {
     String l = limit == null ? "" : " limit " + limit;
     String o = offset == null ? "" : " offset " + offset;
-    String srtc =
-        sort == null || sort.equals("ID") ? "" : " optional { ?s <" + iri(sort) + "> ?sort} ";
+    // a record can have several values (languages): group so that it is counted once
+    boolean group = sort != null && !sort.equals("ID");
+    String lang = language == null ? ""
+        : " filter (!isLiteral(?v) || lang(?v) in (\"\", \"" + language + "\"))";
+    String srtc = group ? " optional { ?s <" + iri(sort) + "> ?v" + lang + " } " : "";
     String srt = sort == null ? ""
-        : "order by " + (descending ? "desc" : "asc") + "(" + (sort.equals("ID") ? "?s" : "?sort")
-            + ")";
+        : (group ? " group by ?s" : "") + " order by " + (descending ? "desc" : "asc") + "("
+            + (group ? "?sort" : "?s") + ")";
+    String select = group ? "?s (" + (descending ? "max" : "min") + "(?v) as ?sort)" : "?s";
     String w = "";
     if (arguments != null)
       for (Entry<String, Object> a : arguments.entrySet()) {
@@ -413,13 +477,17 @@ public class RDF4J extends AbstractDatabase {
     try (RepositoryConnection con = getConnection()) {
       Map<String, Map<String, Object>> table = new HashMap<>();
 
-      String query = "select ?s ?p ?o where { ?s ?p ?o . { select ?s where { ?s a <" + iri(s) + "> "
+      String query = "select ?s ?p ?o where { ?s ?p ?o . { select " + select + " where { ?s a <" + iri(s) + "> "
           + w + srtc + " }" + srt + l + o + " } }";
 
       TupleQuery tq = con.prepareTupleQuery(query);
+      List<BindingSet> rows = new ArrayList<>();
       try (TupleQueryResult i = tq.evaluate()) {
-        while (i.hasNext()) {
-          BindingSet x = i.next();
+        while (i.hasNext())
+          rows.add(i.next());
+        // preferred language first, see add
+        rows.sort(Comparator.comparingInt(x -> rank(x.getValue("o"))));
+        for (BindingSet x : rows) {
           Resource subject = (Resource) x.getBinding("s").getValue();
           IRI predicate = (IRI) x.getBinding("p").getValue();
           Value object = x.getBinding("o").getValue();
@@ -467,21 +535,18 @@ public class RDF4J extends AbstractDatabase {
     return res;
   }
 
+  /**
+   * adds the value to the record. If a single value property has several literals, the first one is
+   * kept: callers add them in the order of rank
+   */
   void add(Table table, Map<String, Object> res, IRI predicate, Value value, boolean addType) {
-
-    String lang = null;
-    if (value instanceof Literal) {
-      Optional<String> l = ((Literal) value).getLanguage();
-      lang = l.isPresent() ? l.get() : null;
-      if (language != null)
-        if (!language.equals(lang))
-          // db language specified and value lang do not match
-          return;
-    }
 
     if (!predicate.equals(RDF.TYPE)) {
       Property p = table.properties.get(predicate.stringValue());
       if (p != null && "array".equals(p.type)) {
+        if (language != null && rank(value) == 2)
+          // db language specified and value lang do not match
+          return;
         @SuppressWarnings("unchecked")
         List<Object> list = (List<Object>) res.get(string(predicate));
         if (list == null) {
@@ -493,18 +558,8 @@ public class RDF4J extends AbstractDatabase {
         String s = string(predicate);
         Object o = object(value);
 
-        // check lang preference
-        if (value instanceof Literal && res.containsKey(s)) {
-          if (language == null) {
-            if (lang != null)
-              // key already set, prefer null lang literal
-              return;
-          } else {
-            if (lang == null)
-              // key already set, prefer matching lang literal
-              return;
-          }
-        }
+        if (value instanceof Literal && res.containsKey(s))
+          return;
         res.put(s, o);
       }
     } else {
@@ -658,6 +713,8 @@ public class RDF4J extends AbstractDatabase {
         tmp.ID = ID;
         tmp.mode = "memory";
         tmp.datasets = this.ontologies;
+        tmp.language = language;
+        tmp.namespaces = namespaces;
         return tmp.connectAndCollectMetadata();
       }
 
@@ -771,11 +828,16 @@ public class RDF4J extends AbstractDatabase {
                   continue;
 
                 ColType col = cols.get(column.getPredicate());
-                if (col != null)
-                  // predicate appears again => must be array
-                  col.array = true;
-                else {
+                String lang = column.getObject() instanceof Literal
+                    ? ((Literal) column.getObject()).getLanguage().orElse("")
+                    : "";
+                if (col != null) {
+                  // predicate appears again => must be array unless it is a translation
+                  if (!col.languages.add(lang))
+                    col.array = true;
+                } else {
                   col = new ColType();
+                  col.languages.add(lang);
                   col.sample = column.getObject();
                   col.array = false;
                   cols.put(column.getPredicate(), col);
@@ -817,9 +879,98 @@ public class RDF4J extends AbstractDatabase {
           }
         }
 
+      setLabels(con, meta);
+      setTitles(con, meta);
+
       log.info("done");
     }
     return meta;
+  }
+
+  /**
+   * maps rdfs:label to dj-label. skos:prefLabel and other subproperties of rdfs:label defined in the
+   * ontology are used if the class has no rdfs:label. Can be changed in the table metadata
+   */
+  @SuppressWarnings("unchecked")
+  void setLabels(RepositoryConnection con, Map<String, Object> meta) {
+    Set<String> labels = new LinkedHashSet<>();
+    labels.add(RDFS.LABEL.stringValue());
+    labels.add(SKOS.PREF_LABEL.stringValue());
+    try (RepositoryResult<Statement> i =
+        con.getStatements(null, RDFS.SUBPROPERTYOF, RDFS.LABEL)) {
+      while (i.hasNext())
+        labels.add(i.next().getSubject().stringValue());
+    }
+    for (Object t : meta.values()) {
+      Map<String, Object> table = (Map<String, Object>) t;
+      Map<String, Object> properties = (Map<String, Object>) table.get("properties");
+      for (String label : labels) {
+        Map<String, Object> p = (Map<String, Object>) properties.get(label);
+        if (p != null && !"array".equals(p.get("type"))) {
+          table.put("dj-label", "${" + label + "}");
+          break;
+        }
+      }
+    }
+  }
+
+  /**
+   * sets the table titles: the rdfs:label of the class, else prefix:name. If the namespace is not
+   * known, there is no title and the URI is shown. Can be changed in the table metadata
+   */
+  @SuppressWarnings("unchecked")
+  void setTitles(RepositoryConnection con, Map<String, Object> meta) throws Exception {
+    Map<String, String> prefixes = prefixes(con);
+    for (Entry<String, Object> t : meta.entrySet()) {
+      List<Value> labels = new ArrayList<>();
+      try (RepositoryResult<Statement> i =
+          con.getStatements(iri(t.getKey()), RDFS.LABEL, null)) {
+        while (i.hasNext())
+          labels.add(i.next().getObject());
+      }
+      labels.sort(Comparator.comparingInt(this::rank));
+      String title =
+          labels.isEmpty() ? shorten(prefixes, t.getKey()) : labels.get(0).stringValue();
+      if (title != null)
+        ((Map<String, Object>) t.getValue()).put("title", title);
+    }
+  }
+
+  /**
+   * known namespaces (uri to prefix), in increasing priority: namespace.json, the ones declared in
+   * the data, the database setting
+   */
+  Map<String, String> prefixes(RepositoryConnection con) throws Exception {
+    Map<String, String> res = new HashMap<>();
+    try (InputStream in = Loader.open("/model/dj-config/namespace.json")) {
+      new ObjectMapper().readTree(in).get("map").fields()
+          .forEachRemaining(e -> res.put(e.getValue().asText(), e.getKey()));
+    }
+    try (RepositoryResult<Namespace> i = con.getNamespaces()) {
+      while (i.hasNext()) {
+        Namespace ns = i.next();
+        // the default namespace has no name that could be shown
+        if (!ns.getPrefix().isEmpty())
+          res.put(ns.getName(), ns.getPrefix());
+      }
+    }
+    if (namespaces != null)
+      for (String ns : namespaces) {
+        String[] parts = ns.trim().split("=", 2);
+        if (parts.length != 2)
+          throw new Exception("namespaces must be a list of prefix=uri: " + ns);
+        res.put(parts[1], parts[0]);
+      }
+    return res;
+  }
+
+  /**
+   * prefix:name or null if the namespace is not known
+   */
+  static String shorten(Map<String, String> prefixes, String uri) {
+    int pos = Math.max(uri.lastIndexOf('#'), uri.lastIndexOf('/')) + 1;
+    String prefix = prefixes.get(uri.substring(0, pos));
+    return prefix == null || pos == uri.length() ? null : prefix + ":" + uri.substring(pos);
   }
 
   void addProp(String tableID, IRI prop, Map<String, Object> properties, IRI datatype,
@@ -873,7 +1024,9 @@ public class RDF4J extends AbstractDatabase {
         ap.put("type", "string");
         log.warning("unknown type: " + type);
       }
-    } else {
+    } else if (RDF.LANGSTRING.equals(datatype) || RDFS.LITERAL.equals(datatype))
+      ap.put("type", "string");
+    else {
       ap.put("type", "string");
       ap.put("ref", ID + "/" + Escape.encodeTableOrColumnName(type) + "/ID");
       if (array) {
@@ -897,6 +1050,7 @@ public class RDF4J extends AbstractDatabase {
   }
 
   static class ColType {
+    public Set<String> languages = new HashSet<>();
     public boolean array;
     public Value sample;
   }

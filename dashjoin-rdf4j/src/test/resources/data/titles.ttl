@@ -1,0 +1,10 @@
+@prefix : <http://default.org/> .
+@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+@prefix e: <http://ex.org/> .
+
+e:Labelled a rdfs:Class ; rdfs:label "A Label" , "Ein Label"@de .
+e:Plain a rdfs:Class .
+:Thing a rdfs:Class .
+<http://ex.org/sub/Thing> a rdfs:Class .
+<http://unknown.org/ns#Thing> a rdfs:Class .
+<http://xmlns.com/foaf/0.1/Person> a rdfs:Class .

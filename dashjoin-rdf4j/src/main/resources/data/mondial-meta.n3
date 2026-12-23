@@ -32,6 +32,7 @@
 
 
 :name a owl:DatatypeProperty; a owl:FunctionalProperty; 
+  rdfs:subPropertyOf rdfs:label;
   rdfs:domain 
     [ a owl:Class;
       owl:intersectionOf ( :MondialThing

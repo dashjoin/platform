@@ -19,6 +19,14 @@ public class MetadataTest {
   private static final ObjectMapper om = new ObjectMapper();
 
   RDF4J db(List<String> datasets) throws Exception {
+    return db(datasets, null);
+  }
+
+  RDF4J db(List<String> datasets, String language) throws Exception {
+    return db(datasets, language, null);
+  }
+
+  RDF4J db(List<String> datasets, String language, List<String> namespaces) throws Exception {
     RDF4J db = new RDF4J() {
       @Override
       RepositoryConnection getConnection() throws RepositoryException {
@@ -28,6 +36,8 @@ public class MetadataTest {
     db.ID = "dj/meta";
     db.datasets = datasets;
     db.mode = "memory";
+    db.language = language;
+    db.namespaces = namespaces;
     db.tables =
         om.convertValue(db.connectAndCollectMetadata(), new TypeReference<Map<String, Table>>() {});
     return db;
@@ -147,6 +157,107 @@ public class MetadataTest {
   String getEmail(RDF4J db) throws Exception {
     return db.read(db.tables.get("http://ex.org/EMP"), MapUtil.of("ID", "http://ex.org/1"))
         .get("http://ex.org/EMAIL") + "";
+  }
+
+  static final String LABEL = "http://www.w3.org/2000/01/rdf-schema#label";
+
+  Object label(RDF4J db, String cls, String id) throws Exception {
+    return db.read(db.tables.get("http://ex.org/" + cls), MapUtil.of("ID", "http://ex.org/" + id))
+        .get(LABEL);
+  }
+
+  @Test
+  public void testLabels() throws Exception {
+    Map<String, Table> t = db(Arrays.asList("/data/labels.ttl")).tables;
+    Assertions.assertEquals("${" + LABEL + "}", t.get("http://ex.org/Plain").djLabel);
+    Assertions.assertEquals("${" + LABEL + "}", t.get("http://ex.org/Multi").djLabel);
+    Assertions.assertEquals("${http://www.w3.org/2004/02/skos/core#prefLabel}",
+        t.get("http://ex.org/Concept").djLabel);
+    Assertions.assertEquals("${http://ex.org/title}", t.get("http://ex.org/Book").djLabel);
+    // several values in the same language: a list, no label
+    Assertions.assertEquals("array", t.get("http://ex.org/Tags").properties.get(LABEL).type);
+    Assertions.assertNull(t.get("http://ex.org/Tags").djLabel);
+
+    // text, not a reference
+    Assertions.assertEquals("string", t.get("http://ex.org/Multi").properties.get(LABEL).type);
+    Assertions.assertNull(t.get("http://ex.org/Multi").properties.get(LABEL).ref);
+  }
+
+  String title(RDF4J db, String cls) {
+    return db.tables.get(cls).title;
+  }
+
+  @Test
+  public void testTitles() throws Exception {
+    List<String> data = Arrays.asList("/data/titles.ttl");
+    RDF4J db = db(data);
+    // rdfs:label of the class
+    Assertions.assertEquals("A Label", title(db, "http://ex.org/Labelled"));
+    // namespace declared in the data, namespace.json
+    Assertions.assertEquals("e:Plain", title(db, "http://ex.org/Plain"));
+    Assertions.assertEquals("foaf:Person", title(db, "http://xmlns.com/foaf/0.1/Person"));
+    // unknown and default namespace: the URI
+    Assertions.assertNull(title(db, "http://unknown.org/ns#Thing"));
+    Assertions.assertNull(title(db, "http://default.org/Thing"));
+    // ex.org is known, ex.org/sub is not
+    Assertions.assertNull(title(db, "http://ex.org/sub/Thing"));
+
+    db = db(data, "de", Arrays.asList("u=http://unknown.org/ns#", "ex=http://ex.org/"));
+    Assertions.assertEquals("Ein Label", title(db, "http://ex.org/Labelled"));
+    Assertions.assertEquals("u:Thing", title(db, "http://unknown.org/ns#Thing"));
+    Assertions.assertEquals("ex:Plain", title(db, "http://ex.org/Plain"));
+  }
+
+  @Test
+  public void testLanguage() throws Exception {
+    for (String[] i : new String[][] {{"en", "House"}, {"de", "Haus"}}) {
+      RDF4J db = db(Arrays.asList("/data/labels.ttl"), i[0]);
+      Assertions.assertEquals(i[1], label(db, "Multi", "m1"));
+      // fall back to other languages, no language
+      Assertions.assertEquals("Auto", label(db, "Multi", "m3"));
+      Assertions.assertEquals("Plain", label(db, "Plain", "p1"));
+      Map<String, Object> plain =
+          db.read(db.tables.get("http://ex.org/Plain"), MapUtil.of("ID", "http://ex.org/p1"));
+      Assertions.assertEquals(5, plain.get("http://ex.org/size"));
+    }
+  }
+
+  @Test
+  public void testUpdateKeepsTranslations() throws Exception {
+    RDF4J db = db(Arrays.asList("/data/labels.ttl"), "en");
+    Table multi = db.tables.get("http://ex.org/Multi");
+    for (String value : new String[] {"House", "Building"}) {
+      db.update(multi, MapUtil.of("ID", "http://ex.org/m1"), MapUtil.of(LABEL, value));
+      Assertions.assertEquals(value, label(db, "Multi", "m1"));
+      db.language = "de";
+      Assertions.assertEquals("Haus", label(db, "Multi", "m1"));
+      db.language = "en";
+    }
+    db.update(multi, MapUtil.of("ID", "http://ex.org/m1"), MapUtil.of(LABEL, null));
+    Assertions.assertNull(label(db, "Multi", "m1"));
+  }
+
+  @Test
+  public void testSortTranslations() throws Exception {
+    // records with several translations count once
+    for (String language : new String[] {null, "en"}) {
+      RDF4J db = db(Arrays.asList("/data/labels.ttl"), language);
+      Table multi = db.tables.get("http://ex.org/Multi");
+      for (boolean desc : new boolean[] {true, false}) {
+        Assertions.assertEquals(3, db.all(multi, 0, 3, LABEL, desc, null).size());
+        Assertions.assertEquals(2, db.all(multi, 0, 2, LABEL, desc, null).size());
+        Assertions.assertEquals(1, db.all(multi, 2, 2, LABEL, desc, null).size());
+      }
+    }
+  }
+
+  @Test
+  public void testKeysWithoutLabel() throws Exception {
+    RDF4J db = db(Arrays.asList("/data/labels.ttl"));
+    Table plain = db.tables.get("http://ex.org/Plain");
+    Assertions.assertEquals("Plain", db.keys(plain, "pla", 10, null).get(0).name);
+    Assertions.assertEquals("http://ex.org/p2", db.keys(plain, "p2", 10, null).get(0).name);
+    Assertions.assertEquals(0, db.keys(plain, "null", 10, null).size());
   }
 
   @Test

@@ -1,0 +1,22 @@
+@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+@prefix skos: <http://www.w3.org/2004/02/skos/core#> .
+@prefix e: <http://ex.org/> .
+
+e:Plain a rdfs:Class .
+e:p1 a e:Plain ; rdfs:label "Plain" ; e:size 5 .
+e:p2 a e:Plain .
+
+e:Multi a rdfs:Class .
+e:m1 a e:Multi ; rdfs:label "House"@en , "Haus"@de .
+e:m2 a e:Multi ; rdfs:label "Tree"@en , "Baum"@de .
+e:m3 a e:Multi ; rdfs:label "Auto"@de .
+
+e:Concept a rdfs:Class .
+e:c1 a e:Concept ; skos:prefLabel "Concept" .
+
+e:title rdfs:subPropertyOf rdfs:label .
+e:Book a rdfs:Class .
+e:b1 a e:Book ; e:title "Book" .
+
+e:Tags a rdfs:Class .
+e:t1 a e:Tags ; rdfs:label "a"@en , "b"@en .
