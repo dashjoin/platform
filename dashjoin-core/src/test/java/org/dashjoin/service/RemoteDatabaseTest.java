@@ -7,6 +7,7 @@ import java.util.Base64;
 import java.util.List;
 import java.util.Map;
 import org.dashjoin.model.Table;
+import org.dashjoin.service.Data.Choice;
 import org.dashjoin.util.MapUtil;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Assertions;
@@ -25,6 +26,8 @@ public class RemoteDatabaseTest {
   List<String> calls = new ArrayList<>();
   String authorization;
   boolean schema = true;
+  boolean oldSdk;
+  String query;
 
   @BeforeEach
   public void start() throws Exception {
@@ -42,6 +45,12 @@ public class RemoteDatabaseTest {
         status = 572;
       else if (method.equals("all"))
         body = "[{\"ID\": 1}]";
+      else if (method.equals("keys") && oldSdk)
+        status = 404;
+      else if (method.equals("keys")) {
+        query = ex.getRequestURI().getRawQuery();
+        body = "[{\"value\": 1, \"name\": \"One\"}]";
+      }
       else if (method.equals("update") || method.equals("delete"))
         body = "true";
       if (status == 200 && body.isEmpty())
@@ -93,6 +102,24 @@ public class RemoteDatabaseTest {
     db.init(services);
     Assertions.assertEquals(1, db.all(Table.ofName("T"), 0, 10, null, false, null).size());
     Assertions.assertEquals(List.of("all", "setSchema", "all"), calls);
+  }
+
+  @Test
+  public void testKeys() throws Exception {
+    List<Choice> keys = db.keys(Table.ofName("T"), "a&b", 10, null);
+    Assertions.assertEquals(1, keys.size());
+    Assertions.assertEquals(1, keys.get(0).value);
+    Assertions.assertEquals("One", keys.get(0).name);
+    Assertions.assertEquals("limit=10&prefix=a%26b", query);
+    Assertions.assertEquals(List.of("keys"), calls);
+  }
+
+  @Test
+  public void testKeysOldSdk() throws Exception {
+    oldSdk = true;
+    List<Choice> keys = db.keys(Table.ofName("T"), "1", 10, null);
+    Assertions.assertEquals(1, keys.get(0).value);
+    Assertions.assertEquals(List.of("keys", "all"), calls);
   }
 
   @Test

@@ -3,6 +3,7 @@ package org.dashjoin.service;
 import static org.dashjoin.util.Escape.e;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -12,6 +13,7 @@ import org.dashjoin.model.AbstractDatabase;
 import org.dashjoin.model.Property;
 import org.dashjoin.model.QueryMeta;
 import org.dashjoin.model.Table;
+import org.dashjoin.service.Data.Choice;
 import org.dashjoin.service.QueryEditor.AddColumnRequest;
 import org.dashjoin.service.QueryEditor.DistinctRequest;
 import org.dashjoin.service.QueryEditor.InitialQueryRequest;
@@ -121,6 +123,30 @@ public class RemoteDatabase extends AbstractDatabase {
       u = u + "sort=" + URLEncoder.encode(sort, StandardCharsets.UTF_8) + "&";
     u = u + "descending=" + descending;
     return (List<Map<String, Object>>) call(u, arguments);
+  }
+
+  /**
+   * lets the remote database do the lookup rather than transferring the entire table
+   */
+  @Override
+  public List<Choice> keys(Table s, String prefix, Integer limit, Map<String, Object> arguments)
+      throws Exception {
+    String u = "keys/" + e(s.name) + "?";
+    if (limit != null)
+      u = u + "limit=" + limit + "&";
+    if (prefix != null)
+      u = u + "prefix=" + URLEncoder.encode(prefix, StandardCharsets.UTF_8);
+    try {
+      List<Choice> res = new ArrayList<>();
+      for (Object choice : (List<Object>) call(u, arguments))
+        res.add(objectMapper.convertValue(choice, Choice.class));
+      return res;
+    } catch (WebApplicationException e) {
+      // built with an SDK that does not have this method yet
+      if (e.getResponse().getStatus() == 404)
+        return super.keys(s, prefix, limit, arguments);
+      throw e;
+    }
   }
 
   @Override

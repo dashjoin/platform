@@ -3,4 +3,5 @@
 
 e:Address a rdfs:Class .
 e:Person a rdfs:Class .
-e:1 a e:Person ; e:name "Joe" ; e:address [ a e:Address ; e:city "Berlin" ] .
+e:knows a <http://www.w3.org/1999/02/22-rdf-syntax-ns#Property> ; rdfs:domain e:Person ; rdfs:range e:Person .
+e:1 a e:Person ; e:name "Joe" ; e:address [ a e:Address ; e:city "Berlin" ] ; e:knows e:2, [ e:name "Jim" ] .

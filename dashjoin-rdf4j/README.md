@@ -60,7 +60,7 @@ The RDF database can be configured via the following Quarkus config options. For
     * memory: uses a nonpersistent memory database. Changes are lost when the driver or the main system restarts
     * local: uses a local RDF database (RDF4J native store)
     * sesame: uses a repository on an RDF4J (formerly Sesame) server
-    * client: uses a SPARQL endpoint. Blank nodes are listed without an ID and cannot be opened
+    * client: uses a SPARQL endpoint. Blank nodes are listed without an ID and cannot be opened. In all modes, links to blank nodes are not shown in a record
 * dashjoin.database.folder: determines the path where the local RDF database is stored
 * dashjoin.database.endpoint: the endpoint for the modes sesame and client
 * dashjoin.database.username: the username for the modes sesame and client

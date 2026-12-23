@@ -6,6 +6,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import org.dashjoin.model.Table;
+import org.dashjoin.service.Data.Choice;
 import org.dashjoin.util.MapUtil;
 import org.dashjoin.model.Property;
 import org.dashjoin.model.QueryMeta;
@@ -272,6 +273,34 @@ public class MetadataTest {
     Assertions.assertEquals("Plain", db.keys(plain, "pla", 10, null).get(0).name);
     Assertions.assertEquals("http://ex.org/p2", db.keys(plain, "p2", 10, null).get(0).name);
     Assertions.assertEquals(0, db.keys(plain, "null", 10, null).size());
+  }
+
+  @Test
+  public void testKeys() throws Exception {
+    RDF4J db = db(Arrays.asList("/data/labels.ttl"), "en");
+    Table multi = db.tables.get("http://ex.org/Multi");
+    Assertions.assertEquals("[House]", names(db.keys(multi, "HOU", 10, null)));
+    // only the label that is shown counts
+    Assertions.assertEquals("[]", names(db.keys(multi, "haus", 10, null)));
+    Assertions.assertEquals("[Auto]", names(db.keys(multi, "auto", 10, null)));
+    Assertions.assertEquals("[Auto, House, Tree]", names(db.keys(multi, null, 10, null)));
+    Assertions.assertEquals("[Auto, House, Tree]", names(db.keys(multi, "", 10, null)));
+    Assertions.assertEquals(2, db.keys(multi, "", 2, null).size());
+    Assertions.assertEquals("[House]",
+        names(db.keys(multi, null, 10, MapUtil.of("ID", "http://ex.org/m1"))));
+
+    // labels with text and several columns, special characters
+    Table plain = db.tables.get("http://ex.org/Plain");
+    plain.djLabel = "\"${" + LABEL + "}\" (${http://ex.org/size}) \\ ${ID}";
+    Assertions.assertEquals("[\"Plain\" (5) \\ http://ex.org/p1]",
+        names(db.keys(plain, "plain\" (5) \\ h", 10, null)));
+    Assertions.assertEquals(2, db.keys(plain, "ex.org", 10, null).size());
+    plain.djLabel = null;
+    Assertions.assertEquals("[http://ex.org/p1]", names(db.keys(plain, "p1", 10, null)));
+  }
+
+  String names(List<Choice> keys) {
+    return "" + keys.stream().map(k -> k.name).sorted().toList();
   }
 
   /**

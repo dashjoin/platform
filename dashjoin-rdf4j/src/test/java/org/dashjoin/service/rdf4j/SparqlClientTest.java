@@ -144,11 +144,16 @@ public class SparqlClientTest {
       List<Map<String, Object>> all = db.all(address, null, null, null, false, null);
       Assertions.assertEquals(List.of(MapUtil.of("http://ex.org/city", "Berlin")), all);
 
-      // links to a blank node
+      // links to a blank node are omitted: the record they point to cannot be opened
       Table person = db.tables.get("http://ex.org/Person");
-      Assertions.assertEquals("Joe",
-          db.read(person, MapUtil.of("ID", "http://ex.org/1")).get("http://ex.org/name"));
-      Assertions.assertEquals(1, db.all(person, null, null, null, false, null).size());
+      Map<String, Object> joe = MapUtil.of("ID", "http://ex.org/1", "http://ex.org/name", "Joe",
+          "http://ex.org/knows", List.of("http://ex.org/2"));
+      Assertions.assertEquals(joe, db.read(person, MapUtil.of("ID", "http://ex.org/1")));
+      Assertions.assertEquals(List.of(joe), db.all(person, null, null, null, false, null));
+
+      // lookup: blank nodes have no key
+      Assertions.assertEquals("http://ex.org/1", db.keys(person, "org/1", 10, null).get(0).value);
+      Assertions.assertEquals(0, db.keys(address, null, 10, null).size());
     } finally {
       db.close();
     }

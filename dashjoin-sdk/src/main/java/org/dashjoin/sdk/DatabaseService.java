@@ -15,6 +15,7 @@ import org.dashjoin.model.AbstractDatabase;
 import org.dashjoin.model.Property;
 import org.dashjoin.model.QueryMeta;
 import org.dashjoin.model.Table;
+import org.dashjoin.service.Data.Choice;
 import org.dashjoin.service.QueryEditor.AddColumnRequest;
 import org.dashjoin.service.QueryEditor.DistinctRequest;
 import org.dashjoin.service.QueryEditor.InitialQueryRequest;
@@ -200,6 +201,13 @@ public class DatabaseService {
       @QueryParam("sort") String sort, @QueryParam("descending") boolean descending,
       Map<String, Object> arguments) throws Exception {
     return db().all(table(table), offset, limit, sort, descending, arguments);
+  }
+
+  @POST
+  @Path("/keys/{table}")
+  public List<Choice> keys(@PathParam("table") String table, @QueryParam("prefix") String prefix,
+      @QueryParam("limit") Integer limit, Map<String, Object> arguments) throws Exception {
+    return db().keys(table(table), prefix, limit, arguments);
   }
 
   @POST

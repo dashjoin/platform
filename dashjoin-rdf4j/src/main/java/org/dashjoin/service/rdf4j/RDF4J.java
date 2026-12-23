@@ -15,10 +15,13 @@ import java.util.List;
 import java.util.Map;
 import java.util.Map.Entry;
 import java.util.Set;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import org.dashjoin.model.AbstractDatabase;
 import org.dashjoin.model.Property;
 import org.dashjoin.model.QueryMeta;
 import org.dashjoin.model.Table;
+import org.dashjoin.service.Data.Choice;
 import org.dashjoin.service.Data.Origin;
 import org.dashjoin.service.QueryEditorInternal;
 import org.dashjoin.service.ddl.SchemaChange;
@@ -90,6 +93,16 @@ public class RDF4J extends AbstractDatabase {
    * timeout per class in seconds
    */
   static final int SAMPLE_TIMEOUT = 30;
+
+  /**
+   * seconds to wait for a key lookup, unless autocomplete-timeout-ms is set
+   */
+  static final int KEYS_TIMEOUT = 30;
+
+  /**
+   * a column in dj-label, see Template
+   */
+  static final Pattern LABEL_VARIABLE = Pattern.compile("\\$\\{(.+?)\\}");
 
   /**
    * stop inspecting records if this many classes fail in a row, so that connecting does not take
@@ -485,27 +498,7 @@ public class RDF4J extends AbstractDatabase {
         : (group ? " group by ?s" : "") + " order by " + (descending ? "desc" : "asc") + "("
             + (group ? "?sort" : "?s") + ")";
     String select = group ? "?s (" + (descending ? "max" : "min") + "(?v) as ?sort)" : "?s";
-    String w = "";
-    if (arguments != null)
-      for (Entry<String, Object> a : arguments.entrySet()) {
-        if (a.getValue() instanceof List) {
-          @SuppressWarnings("unchecked")
-          List<Object> list = (List<Object>) a.getValue();
-          if (list.isEmpty())
-            continue;
-          a.setValue(list.get(0));
-        }
-        Property prop = s.properties.get(a.getKey());
-        String ref = prop.items == null ? prop.ref : prop.items.ref;
-        if ("ID".equals(a.getKey())) {
-          w = w + " . filter (?s = <" + iri(a.getValue() + ">)");
-          continue;
-        }
-        if (ref == null)
-          w = w + " . ?s <" + iri(a.getKey()) + "> " + literal(a.getValue());
-        else
-          w = w + " . ?s <" + iri(a.getKey()) + "> <" + iri(a.getValue()) + ">";
-      }
+    String w = where(s, arguments);
     try (RepositoryConnection con = getConnection()) {
       Map<String, Map<String, Object>> table = new HashMap<>();
 
@@ -551,6 +544,135 @@ public class RDF4J extends AbstractDatabase {
     }
   }
 
+  /**
+   * SPARQL patterns that restrict ?s to the records with these column values
+   */
+  String where(Table s, Map<String, Object> arguments) {
+    String w = "";
+    if (arguments != null)
+      for (Entry<String, Object> a : arguments.entrySet()) {
+        if (a.getValue() instanceof List) {
+          @SuppressWarnings("unchecked")
+          List<Object> list = (List<Object>) a.getValue();
+          if (list.isEmpty())
+            continue;
+          a.setValue(list.get(0));
+        }
+        Property prop = s.properties.get(a.getKey());
+        String ref = prop.items == null ? prop.ref : prop.items.ref;
+        if ("ID".equals(a.getKey())) {
+          w = w + " . filter (?s = <" + iri(a.getValue() + ">)");
+          continue;
+        }
+        if (ref == null)
+          w = w + " . ?s <" + iri(a.getKey()) + "> " + literal(a.getValue());
+        else
+          w = w + " . ?s <" + iri(a.getKey()) + "> <" + iri(a.getValue()) + ">";
+      }
+    return w;
+  }
+
+  /**
+   * the records whose label (without a label: the key) contains the prefix. The database filters,
+   * since a table can have millions of records
+   */
+  @Override
+  public List<Choice> keys(Table s, String prefix, Integer limit, Map<String, Object> arguments)
+      throws Exception {
+    if (limit == null)
+      return super.keys(s, prefix, limit, arguments);
+
+    // the label as a SPARQL expression, see Template.replace
+    Set<String> columns = new LinkedHashSet<>();
+    String optional = "";
+    List<String> parts = new ArrayList<>();
+    if (s.djLabel != null) {
+      Matcher m = LABEL_VARIABLE.matcher(s.djLabel);
+      int pos = 0;
+      while (m.find()) {
+        parts.add(quote(s.djLabel.substring(pos, m.start())));
+        pos = m.end();
+        String column = m.group(1);
+        if ("ID".equals(column))
+          parts.add("str(?s)");
+        else if (s.properties.containsKey(column)) {
+          String v = "?v" + columns.size();
+          if (columns.add(column))
+            optional = optional + " optional { ?s <" + iri(column) + "> " + v + " }";
+          else
+            v = "?v" + new ArrayList<>(columns).indexOf(column);
+          // a label that is just an empty column shows the key
+          parts.add("coalesce(str(" + v + "), "
+              + (m.group().equals(s.djLabel) ? "str(?s)" : quote(m.group())) + ")");
+        } else
+          parts.add(m.group().equals(s.djLabel) ? "str(?s)" : quote(m.group()));
+      }
+      parts.add(quote(s.djLabel.substring(pos)));
+    }
+    String label = parts.isEmpty() ? "str(?s)" : "concat(" + String.join(", ", parts) + ")";
+    boolean filter = prefix != null && !prefix.isEmpty();
+
+    // blank nodes have no key. Some more than needed: a label can match in a language that is not
+    // shown
+    String query = "select distinct ?s where { ?s a <" + iri(s) + "> " + where(s, arguments)
+        + (filter ? " ." + optional : "") + " filter(isIRI(?s)"
+        + (filter ? " && contains(lcase(" + label + "), " + quote(prefix.toLowerCase()) + ")" : "")
+        + ") } limit " + (filter ? 2 * limit : limit);
+
+    List<Choice> res = new ArrayList<>();
+    try (RepositoryConnection con = getConnection()) {
+      Map<String, Map<String, Object>> table = new LinkedHashMap<>();
+      TupleQuery tq = con.prepareTupleQuery(query);
+      Integer timeout =
+          services == null ? null : services.getConfig().getAutocompleteTimeoutMs();
+      tq.setMaxExecutionTime(timeout == null ? KEYS_TIMEOUT : Math.max(1, timeout / 1000));
+      try (TupleQueryResult i = tq.evaluate()) {
+        while (i.hasNext()) {
+          Resource subject = (Resource) i.next().getValue("s");
+          getRow(table, string(subject), subject);
+        }
+      }
+
+      if (!table.isEmpty() && !columns.isEmpty()) {
+        tq = con.prepareTupleQuery("select ?s ?p ?o where { values ?s { " + iris(table.keySet())
+            + " } values ?p { " + iris(columns) + " } ?s ?p ?o }");
+        List<BindingSet> rows = new ArrayList<>();
+        try (TupleQueryResult i = tq.evaluate()) {
+          while (i.hasNext())
+            rows.add(i.next());
+        }
+        // preferred language first, see add
+        rows.sort(Comparator.comparingInt(x -> rank(x.getValue("o"))));
+        for (BindingSet x : rows)
+          add(s, table.get(x.getValue("s").stringValue()), (IRI) x.getValue("p"), x.getValue("o"),
+              false);
+      }
+
+      for (Map<String, Object> row : table.values()) {
+        Object name = s.djLabel == null ? null : Template.replace(s.djLabel, row);
+        Choice choice = new Choice();
+        choice.value = row.get("ID");
+        choice.name = "" + (name == null ? choice.value : name);
+        if (res.size() < limit
+            && (!filter || choice.name.toLowerCase().contains(prefix.toLowerCase())))
+          res.add(choice);
+      }
+    }
+    return res;
+  }
+
+  /**
+   * SPARQL string literal
+   */
+  static String quote(String s) {
+    return '"' + s.replace("\\", "\\\\").replace("\"", "\\\"").replace("\n", "\\n")
+        .replace("\r", "\\r") + '"';
+  }
+
+  String iris(Set<String> uris) {
+    return uris.stream().map(u -> "<" + iri(u) + ">").collect(Collectors.joining(" "));
+  }
+
   Map<String, Object> getRow(Map<String, Map<String, Object>> table, String subject,
       Resource resource) {
     Map<String, Object> res = table.get(subject);
@@ -569,9 +691,13 @@ public class RDF4J extends AbstractDatabase {
 
   /**
    * adds the value to the record. If a single value property has several literals, the first one is
-   * kept: callers add them in the order of rank
+   * kept: callers add them in the order of rank. Links to blank nodes are omitted: their IDs are only
+   * valid within one query result, so the record cannot be opened and has no label
    */
   void add(Table table, Map<String, Object> res, IRI predicate, Value value, boolean addType) {
+
+    if (value instanceof BNode)
+      return;
 
     if (!predicate.equals(RDF.TYPE)) {
       Property p = table.properties.get(predicate.stringValue());
