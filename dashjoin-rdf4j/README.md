@@ -94,3 +94,4 @@ Changing the value keeps the other translations.
 Classes are shown by their `rdfs:label` (the table title). If there is none, `prefix:name` is shown, for instance `foaf:Person`.
 The prefixes come from `dashjoin.database.namespaces`, the data (`@prefix`), and a list of common namespaces.
 If you see a full URI, neither a label nor a prefix is defined.
+Properties are shown by their `rdfs:label` (the column title), else by their local name.

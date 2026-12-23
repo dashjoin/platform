@@ -22,7 +22,6 @@ import org.dashjoin.model.Table;
 import org.dashjoin.service.Data.Origin;
 import org.dashjoin.service.QueryEditorInternal;
 import org.dashjoin.service.ddl.SchemaChange;
-import org.dashjoin.service.rdf4j.Query.Variable;
 import org.dashjoin.util.Escape;
 import org.dashjoin.util.Loader;
 import org.dashjoin.util.MapUtil;
@@ -59,6 +58,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import jakarta.ws.rs.core.Context;
 import jakarta.ws.rs.core.SecurityContext;
 import java.util.logging.Logger;
+import java.util.stream.Collectors;
 
 /**
  * RDF4J implementation
@@ -217,7 +217,6 @@ public class RDF4J extends AbstractDatabase {
       boolean wrapResource, Integer limit) throws Exception {
     String query = "" + Template.replace(info.query, Template.quoteStrings(arguments));
     try (RepositoryConnection con = getConnection()) {
-      Query q = new Query(query);
       List<Map<String, Object>> res = new ArrayList<>();
       TupleQuery tq = con.prepareTupleQuery(query);
       try (TupleQueryResult i = tq.evaluate()) {
@@ -225,19 +224,25 @@ public class RDF4J extends AbstractDatabase {
           BindingSet x = i.next();
           Map<String, Object> row = new LinkedHashMap<>();
           res.add(row);
-          for (Variable p : q.projection) {
-            Value v = x.getBinding(p.name).getValue();
+          for (String name : i.getBindingNames()) {
+            Value v = x.getValue(name);
+
+            // e.g. optional
+            if (v == null) {
+              row.put(name, null);
+              continue;
+            }
 
             // the wrapResource flag indicates that queryInternal is called via the graph query API.
             // This implies that keys carry type meta information in a return structure. So rather
             // than simply adding a resource, we wrap them into this struct and add the Resource
             // object
             if (wrapResource && v instanceof Resource)
-              row.put(p.name,
+              row.put(name,
                   MapUtil.of("ID", object(v), "_dj_resource", org.dashjoin.service.Data.Resource
-                      .of(name, string(getType((Resource) v)), object(v))));
+                      .of(this.name, string(getType((Resource) v)), object(v))));
             else
-              row.put(p.name, object(v));
+              row.put(name, object(v));
           }
         }
       }
@@ -580,24 +585,38 @@ public class RDF4J extends AbstractDatabase {
       TupleQuery tq = con
           .prepareTupleQuery("" + Template.replace(info.query, Template.quoteStrings(arguments)));
       try (TupleQueryResult i = tq.evaluate()) {
-        while (i.hasNext()) {
+        // the first row might have empty columns or there might be no result
+        for (String name : i.getBindingNames()) {
+          Property prop = new Property();
+          prop.name = name;
+          res.put(name, prop);
+        }
+        if (i.hasNext()) {
           BindingSet x = i.next();
-          x.forEach(b -> {
-            Property prop = new Property();
-            prop.pkpos = b.getValue() instanceof IRI ? 0 : null;
-            prop.name = b.getName();
-            if (b.getValue() instanceof IRI) {
-              IRI type = getType((Resource) b.getValue());
+          boolean key = false;
+          for (Property prop : res.values())
+            if (x.getValue(prop.name) instanceof IRI) {
+              IRI type = getType((IRI) x.getValue(prop.name));
               if (type != null)
                 prop.parent = ID + "/" + Escape.encodeTableOrColumnName(type.stringValue());
+              // the UI shows links to the records with their labels: the first one is the key of the
+              // row, others are references
+              boolean known =
+                  type != null && tables != null && tables.containsKey(type.stringValue());
+              if (key && known)
+                prop.ref = prop.parent + "/ID";
+              else {
+                prop.pkpos = 0;
+                if (known) {
+                  prop.ID = prop.parent + "/ID";
+                  key = true;
+                }
+              }
             }
-            res.put(b.getName(), prop);
-          });
-          return res;
         }
       }
+      return res;
     }
-    return null;
   }
 
   @Override
@@ -859,7 +878,8 @@ public class RDF4J extends AbstractDatabase {
 
   /**
    * sets the table titles: the rdfs:label of the class, else prefix:name. If the namespace is not
-   * known, there is no title and the URI is shown. Can be changed in the table metadata
+   * known, there is no title and the URI is shown. Columns use the rdfs:label of the property, else
+   * the local name (see addProp). Can be changed in the table metadata
    */
   @SuppressWarnings("unchecked")
   void setTitles(RepositoryConnection con, Map<String, Object> meta) throws Exception {
@@ -876,6 +896,34 @@ public class RDF4J extends AbstractDatabase {
           labels.isEmpty() ? shorten(prefixes, t.getKey()) : labels.get(0).stringValue();
       if (title != null)
         ((Map<String, Object>) t.getValue()).put("title", title);
+    }
+
+    List<Map<String, Object>> columns = new ArrayList<>();
+    for (Object t : meta.values())
+      for (Object p : ((Map<String, Object>) ((Map<String, Object>) t).get("properties")).values())
+        if (!"ID".equals(((Map<String, Object>) p).get("name")))
+          columns.add((Map<String, Object>) p);
+    if (columns.isEmpty())
+      return;
+
+    // one query for all, since this can be a remote endpoint
+    Map<String, List<Value>> labels = new HashMap<>();
+    String uris = columns.stream().map(p -> "<" + iri(p.get("name")) + ">").distinct()
+        .collect(Collectors.joining(" "));
+    try (TupleQueryResult i = con.prepareTupleQuery("select ?p ?l where { values ?p { " + uris
+        + " } ?p <" + RDFS.LABEL + "> ?l }").evaluate()) {
+      while (i.hasNext()) {
+        BindingSet b = i.next();
+        labels.computeIfAbsent(b.getValue("p").stringValue(), k -> new ArrayList<>())
+            .add(b.getValue("l"));
+      }
+    }
+    for (Map<String, Object> p : columns) {
+      List<Value> l = labels.get(p.get("name"));
+      if (l != null) {
+        l.sort(Comparator.comparingInt(this::rank));
+        p.put("title", l.get(0).stringValue());
+      }
     }
   }
 

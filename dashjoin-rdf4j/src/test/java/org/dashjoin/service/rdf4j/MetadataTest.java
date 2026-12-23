@@ -7,6 +7,8 @@ import java.util.Map;
 import java.util.Set;
 import org.dashjoin.model.Table;
 import org.dashjoin.util.MapUtil;
+import org.dashjoin.model.Property;
+import org.dashjoin.model.QueryMeta;
 import org.eclipse.rdf4j.model.Statement;
 import org.eclipse.rdf4j.model.vocabulary.RDF;
 import org.eclipse.rdf4j.model.vocabulary.RDFS;
@@ -192,12 +194,18 @@ public class MetadataTest {
     return db.tables.get(cls).title;
   }
 
+  String column(RDF4J db, String property) {
+    return db.tables.get("http://ex.org/Labelled").properties.get(property).title;
+  }
+
   @Test
   public void testTitles() throws Exception {
     List<String> data = Arrays.asList("/data/titles.ttl");
     RDF4J db = db(data);
     // rdfs:label of the class
     Assertions.assertEquals("A Label", title(db, "http://ex.org/Labelled"));
+    Assertions.assertEquals("A Column", column(db, "http://ex.org/labelledProp"));
+    Assertions.assertEquals("plainProp", column(db, "http://ex.org/plainProp"));
     // namespace declared in the data, namespace.json
     Assertions.assertEquals("e:Plain", title(db, "http://ex.org/Plain"));
     Assertions.assertEquals("foaf:Person", title(db, "http://xmlns.com/foaf/0.1/Person"));
@@ -209,6 +217,7 @@ public class MetadataTest {
 
     db = db(data, "de", Arrays.asList("u=http://unknown.org/ns#", "ex=http://ex.org/"));
     Assertions.assertEquals("Ein Label", title(db, "http://ex.org/Labelled"));
+    Assertions.assertEquals("Eine Spalte", column(db, "http://ex.org/labelledProp"));
     Assertions.assertEquals("u:Thing", title(db, "http://unknown.org/ns#Thing"));
     Assertions.assertEquals("ex:Plain", title(db, "http://ex.org/Plain"));
   }
@@ -263,6 +272,59 @@ public class MetadataTest {
     Assertions.assertEquals("Plain", db.keys(plain, "pla", 10, null).get(0).name);
     Assertions.assertEquals("http://ex.org/p2", db.keys(plain, "p2", 10, null).get(0).name);
     Assertions.assertEquals(0, db.keys(plain, "null", 10, null).size());
+  }
+
+  /**
+   * queries are not limited to what the query editor supports
+   */
+  @Test
+  public void testAnyQuery() throws Exception {
+    RDF4J db = new RDF4J() {
+      @Override
+      RepositoryConnection getConnection() {
+        return _cp.getConnection();
+      }
+    };
+    db.ID = "dj/meta";
+    db.name = "meta";
+    db.mode = "memory";
+    db.connectAndCollectMetadata();
+    try (RepositoryConnection con = db._cp.getConnection()) {
+      con.add(db.iri("http://ex.org/1"), RDF.TYPE, db.iri("http://ex.org/T"));
+      con.add(db.iri("http://ex.org/1"), RDFS.LABEL, db.literal("One"));
+      con.add(db.iri("http://ex.org/2"), RDF.TYPE, db.iri("http://ex.org/T"));
+    }
+    QueryMeta q = QueryMeta.ofQuery("prefix ex: <http://ex.org/> "
+        + "prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> "
+        + "select (str(?s) as ?uri) ?s ?label where { bind(iri(${type}) as ?t) "
+        + "{ ?s a ?t } union { ?s a ex:Other } optional { ?s rdfs:label ?label } } order by ?s");
+    Map<String, Object> args = Map.of("type", "http://ex.org/T");
+    Assertions.assertEquals(
+        "[{uri=http://ex.org/1, s=http://ex.org/1, label=One}, "
+            + "{uri=http://ex.org/2, s=http://ex.org/2, label=null}]",
+        db.query(q, args).toString());
+    Map<String, Property> meta = db.queryMeta(q, args);
+    Assertions.assertEquals("[uri, s, label]", meta.keySet().toString());
+    Assertions.assertEquals("dj/meta/http:%2F%2Fex.org%2FT", meta.get("s").parent);
+    Assertions.assertNull(meta.get("uri").pkpos);
+    // the class is not a table
+    Assertions.assertNull(meta.get("s").ID);
+
+    // the first resource is the key, others are references
+    Table t = new Table();
+    t.name = "http://ex.org/T";
+    db.tables = Map.of(t.name, t);
+    meta = db.queryMeta(QueryMeta.ofQuery("select ?a ?b where "
+        + "{ ?a a <http://ex.org/T> . ?b a <http://ex.org/T> }"), null);
+    Assertions.assertEquals("dj/meta/http:%2F%2Fex.org%2FT/ID", meta.get("a").ID);
+    Assertions.assertEquals(0, meta.get("a").pkpos);
+    Assertions.assertEquals("dj/meta/http:%2F%2Fex.org%2FT/ID", meta.get("b").ref);
+    Assertions.assertNull(meta.get("b").pkpos);
+
+    // no result
+    args = Map.of("type", "http://ex.org/None");
+    Assertions.assertEquals("[]", db.query(q, args).toString());
+    Assertions.assertEquals("[uri, s, label]", db.queryMeta(q, args).keySet().toString());
   }
 
   @Test

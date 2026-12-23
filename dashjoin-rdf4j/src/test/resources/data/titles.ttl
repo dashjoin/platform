@@ -4,6 +4,8 @@
 
 e:Labelled a rdfs:Class ; rdfs:label "A Label" , "Ein Label"@de .
 e:Plain a rdfs:Class .
+e:labelledProp rdfs:domain e:Labelled ; rdfs:range rdfs:Literal ; rdfs:label "A Column" , "Eine Spalte"@de .
+e:plainProp rdfs:domain e:Labelled ; rdfs:range rdfs:Literal .
 :Thing a rdfs:Class .
 <http://ex.org/sub/Thing> a rdfs:Class .
 <http://unknown.org/ns#Thing> a rdfs:Class .
