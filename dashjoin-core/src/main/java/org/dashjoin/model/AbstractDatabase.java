@@ -155,10 +155,12 @@ public abstract class AbstractDatabase implements Database {
         for (Map<String, Object> res : all(s, null, null, null, false, arguments))
           if (res.get(p.name) != null) {
             // ignore dj-label for config/Property
-            String match =
+            Object label =
                 s.djLabel == null || ("dj/config".equals(s.parent) && "Property".equals(s.name))
-                    ? res.get(p.name).toString()
-                    : "" + Template.replace(s.djLabel, res);
+                    ? null
+                    : Template.replace(s.djLabel, res);
+            // records without a label show the key
+            String match = "" + (label == null ? res.get(p.name) : label);
             if (match.toLowerCase().contains(prefix.toLowerCase())) {
               if (s.djLabel == null) {
                 Choice choice = new Choice();

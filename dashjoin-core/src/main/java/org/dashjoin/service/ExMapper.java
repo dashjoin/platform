@@ -8,6 +8,7 @@ import org.dashjoin.expression.JsonataException;
 import org.dashjoin.model.Table;
 import org.jasypt.exceptions.EncryptionOperationNotPossibleException;
 import com.dashjoin.jsonata.JException;
+import jakarta.enterprise.inject.Instance;
 import jakarta.inject.Inject;
 import jakarta.ws.rs.WebApplicationException;
 import jakarta.ws.rs.core.Response;
@@ -23,8 +24,12 @@ public class ExMapper implements ExceptionMapper<Throwable> {
 
   final static Logger logger = Logger.getLogger(ExMapper.class.getName());
 
+  /**
+   * looked up lazily since apps built with the SDK (remote databases) do not have this bean. There,
+   * messages are not customized
+   */
   @Inject
-  Services services;
+  Instance<Services> services;
 
   /**
    * convert exception to response code
@@ -43,7 +48,7 @@ public class ExMapper implements ExceptionMapper<Throwable> {
       msg = throwable.getClass().getSimpleName();
 
     try {
-      Map<String, Object> r = services.getConfig().getConfigDatabase()
+      Map<String, Object> r = services.get().getConfig().getConfigDatabase()
           .read(Table.ofName("dj-config"), Map.of("ID", "exception-mapper"));
       if (r != null) {
         r = (Map<String, Object>) r.get("map");

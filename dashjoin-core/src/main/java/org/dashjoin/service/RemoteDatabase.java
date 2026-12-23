@@ -62,8 +62,8 @@ public class RemoteDatabase extends AbstractDatabase {
   Object call(String method, Object arguments) throws Exception {
     RestJson client = new RestJson() {
       @Override
-      public String password() {
-        return this.password;
+      public String password() throws Exception {
+        return RemoteDatabase.this.password();
       }
     };
     client.url = url + "/" + method;
@@ -101,6 +101,8 @@ public class RemoteDatabase extends AbstractDatabase {
       throws Exception {
     Map<String, Map<String, Object>> res = (Map<String, Map<String, Object>>) call("queryMeta",
         MapUtil.of("query", info.query, "arguments", arguments));
+    if (res == null)
+      return null;
     Map<String, Property> props = new LinkedHashMap<>();
     for (Entry<String, Map<String, Object>> e : res.entrySet())
       props.put(e.getKey(), objectMapper.convertValue(e.getValue(), Property.class));
@@ -138,13 +140,13 @@ public class RemoteDatabase extends AbstractDatabase {
   @Override
   public boolean update(Table s, Map<String, Object> search, Map<String, Object> object)
       throws Exception {
-    return Boolean.parseBoolean(
-        (String) call("update/" + e(s.name), MapUtil.of("search", search, "object", object)));
+    return Boolean.TRUE
+        .equals(call("update/" + e(s.name), MapUtil.of("search", search, "object", object)));
   }
 
   @Override
   public boolean delete(Table s, Map<String, Object> search) throws Exception {
-    return Boolean.parseBoolean((String) call("delete/" + e(s.name), search));
+    return Boolean.TRUE.equals(call("delete/" + e(s.name), search));
   }
 
   @Override

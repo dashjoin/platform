@@ -135,6 +135,9 @@ public class RestJson extends AbstractConfigurableFunction<Object, Object> {
       return response.body().charStream();
 
     String body = response.body().string();
+    if (body.isEmpty())
+      // e.g. 204 no content
+      return null;
     return objectMapper.readValue(body, Object.class);
   }
 

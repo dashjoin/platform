@@ -323,7 +323,7 @@ public class DBTest {
     SecurityContext sc = Mockito.mock(SecurityContext.class);
     Mockito.when(sc.isUserInRole(ArgumentMatchers.anyString())).thenReturn(true);
     List<Map<String, Object>> x = db.all(sc, "junit", toID("EMP"), 0, 10, null, false, null,
-        List.of(new ColumnFilter(idRead(), ColumnFilter.Op.IN, List.of("2", 3))));
+        List.of(new ColumnFilter(idRead(), ColumnFilter.Op.IN, List.of(toID("2"), toID(3)))));
     Assertions.assertEquals(1, x.size());
     Assertions.assertEquals("joe", x.get(0).get(toID("NAME")));
     x = db.all(sc, "junit", toID("EMP"), 0, 10, null, false, null,
