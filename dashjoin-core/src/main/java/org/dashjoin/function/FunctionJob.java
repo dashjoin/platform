@@ -12,7 +12,6 @@ import org.quartz.JobDataMap;
 import org.quartz.JobExecutionContext;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.quarkus.arc.Arc;
-import io.quarkus.runtime.annotations.RegisterForReflection;
 import jakarta.ws.rs.core.SecurityContext;
 
 /**
@@ -20,7 +19,6 @@ import jakarta.ws.rs.core.SecurityContext;
  * Jobs.start. Writes start / end / status to the function's record; ETL functions (AbstractSource)
  * write their own.
  */
-@RegisterForReflection
 public class FunctionJob implements InterruptableJob {
 
   private static final Logger log = Logger.getLogger(FunctionJob.class.getName());
