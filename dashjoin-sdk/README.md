@@ -45,6 +45,19 @@ Once the quarkus plugin is configured in the pom.xml, the container can be start
 mvn compile quarkus:dev
 ```
 
+## Authentication
+
+By default, the service can be used without credentials. To protect it with HTTP basic authentication, set these options, e.g. via the
+environment variables DASHJOIN_SDK_USERNAME and DASHJOIN_SDK_PASSWORD:
+
+```
+dashjoin.sdk.username=...
+dashjoin.sdk.password=...
+```
+
+Enter the same username and password when you configure the remote function or database in the platform.
+Note that basic authentication does not encrypt the password. Use HTTPS if the service is reached via an untrusted network.
+
 ## Configuring Remote Functions
 
 Functions deployed as microservices can be accessed using the RestJson function:

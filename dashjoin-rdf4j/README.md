@@ -46,6 +46,13 @@ On Linux, add `--add-host=host.docker.internal:host-gateway` to the docker comma
 }
 ```
 
+By default, the container can be used without a password. To protect it, set a username and password and enter the same values in the database config
+of the main system. These are independent of dashjoin.database.username and dashjoin.database.password below, which the driver uses to log into the RDF database:
+
+```
+docker run --name rdf4j -p 8082:8082 -e DASHJOIN_SDK_USERNAME=dashjoin -e DASHJOIN_SDK_PASSWORD=... dashjoin/rdf4j
+```
+
 By default, the container uses an in memory database that is bootstrapped with this [dataset](https://www.dbis.informatik.uni-goettingen.de/Mondial/#LOD).
 The RDF database can be configured via the following Quarkus config options. For a container, set them as environment variables, e.g. DASHJOIN_DATABASE_MODE for dashjoin.database.mode:
 
