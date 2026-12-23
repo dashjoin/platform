@@ -1,0 +1,12 @@
+@prefix ex:   <http://ex.org/> .
+@prefix h:    <http://ex.org/> .
+@prefix owl:  <http://www.w3.org/2002/07/owl#> .
+@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+
+ex:Person rdfs:label "People" .
+ex:author rdfs:label "Authors" ; rdfs:range ex:Person .
+# a list, even though the data has single values only
+ex:year owl:maxCardinality 100 .
+# a single value, even though the data has a list
+ex:author a owl:FunctionalProperty .
+ex:name rdfs:subPropertyOf rdfs:label .

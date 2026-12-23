@@ -354,4 +354,106 @@ public class MetadataTest {
     Assertions.assertNull(
         db.tables.get("http://ex.org/EMP").properties.get("http://ex.org/SINGLE").items);
   }
+
+  RDF4J onto(List<String> ontologies, List<String> hints) throws Exception {
+    RDF4J db = new RDF4J() {
+      @Override
+      RepositoryConnection getConnection() throws RepositoryException {
+        return _cp.getConnection();
+      }
+    };
+    db.ID = "dj/meta";
+    db.datasets = Arrays.asList("/data/onto.ttl");
+    db.mode = "memory";
+    db.ontologies = ontologies;
+    db.hints = hints;
+    db.tables =
+        om.convertValue(db.connectAndCollectMetadata(), new TypeReference<Map<String, Table>>() {});
+    return db;
+  }
+
+  Property prop(RDF4J db, String cls, String prop) {
+    return db.tables.get("http://ex.org/" + cls).properties.get("http://ex.org/" + prop);
+  }
+
+  @Test
+  public void testOntologyFromDatabase() throws Exception {
+    RDF4J db = onto(null, null);
+    Assertions.assertEquals(4, db.tables.size());
+    // inherited, even though the root class is not declared
+    Assertions.assertEquals("array", prop(db, "Agent", "nick").type);
+    Assertions.assertEquals("array", prop(db, "Person", "nick").type);
+    Assertions.assertEquals("dj/meta/http:%2F%2Fex.org%2FPerson/http:%2F%2Fex.org%2Fnick",
+        prop(db, "Person", "nick").ID);
+    Assertions.assertNull(prop(db, "Entity", "nick"));
+    // foaf:Document is no table
+    Property homepage = prop(db, "Person", "homepage");
+    Assertions.assertEquals("string", homepage.type);
+    Assertions.assertEquals("uri", homepage.format);
+    Assertions.assertNull(homepage.ref);
+    Assertions.assertNull(homepage.displayWith);
+    // one of the two books has several authors
+    Assertions.assertEquals("array", prop(db, "Book", "author").type);
+    Assertions.assertEquals("dj/meta/http:%2F%2Fex.org%2FAgent/ID",
+        prop(db, "Book", "author").items.ref);
+    Assertions.assertEquals("integer", prop(db, "Book", "year").type);
+    // no data, owl:FunctionalProperty
+    Assertions.assertEquals("string", prop(db, "Book", "isbn").type);
+    // not in the ontology: the most specific type of the linked record
+    Assertions.assertEquals("dj/meta/http:%2F%2Fex.org%2FPerson/ID",
+        prop(db, "Book", "editor").ref);
+    Assertions.assertNull(db.tables.get("http://ex.org/Person").djLabel);
+  }
+
+  @Test
+  public void testHints() throws Exception {
+    RDF4J db = onto(null, Arrays.asList("/data/hints.ttl"));
+    Assertions.assertEquals(4, db.tables.size());
+    Assertions.assertEquals("People", db.tables.get("http://ex.org/Person").title);
+    Assertions.assertEquals("Authors", prop(db, "Book", "author").title);
+    Assertions.assertEquals("string", prop(db, "Book", "author").type);
+    Assertions.assertEquals("dj/meta/http:%2F%2Fex.org%2FPerson/ID",
+        prop(db, "Book", "author").ref);
+    Assertions.assertEquals("array", prop(db, "Book", "year").type);
+    Assertions.assertEquals("${http://ex.org/name}",
+        db.tables.get("http://ex.org/Person").djLabel);
+    // the hints are not written to the database
+    try (RepositoryConnection con = db.getConnection()) {
+      Assertions.assertFalse(
+          con.hasStatement(db.iri("http://ex.org/name"), RDFS.SUBPROPERTYOF, null, false));
+    }
+  }
+
+  @Test
+  public void testOntologyReplacesDatabase() throws Exception {
+    RDF4J db = onto(Arrays.asList("/data/meta.n3"), null);
+    Assertions.assertEquals(Set.of("http://ex.org/PERSON", "http://ex.org/EMP",
+        "http://ex.org/INTERN", "http://ex.org/PRJ"), db.tables.keySet());
+    // the data is available
+    Assertions.assertEquals(2,
+        db.query(QueryMeta.ofQuery("select ?s where { ?s a <http://ex.org/Person> }"), null)
+            .size());
+  }
+
+  @Test
+  public void testWriteLinks() throws Exception {
+    RDF4J db = onto(null, null);
+    db.create(db.tables.get("http://ex.org/Book"),
+        MapUtil.of("ID", "http://ex.org/b3", "http://ex.org/author",
+            Arrays.asList("http://ex.org/p1", "http://ex.org/p2"), "http://ex.org/homepage",
+            Arrays.asList("http://b3.org/")));
+    try (RepositoryConnection con = db.getConnection()) {
+      for (String[] i : new String[][] {{"author", "http://ex.org/p1"},
+          {"author", "http://ex.org/p2"}, {"homepage", "http://b3.org/"}})
+        Assertions.assertTrue(con.hasStatement(db.iri("http://ex.org/b3"),
+            db.iri("http://ex.org/" + i[0]), db.iri(i[1]), false), i[1]);
+    }
+  }
+
+  @Test
+  public void testInheritanceCycle() throws Exception {
+    Map<String, Set<String>> sup =
+        Map.of("a", Set.of("b"), "b", Set.of("c"), "c", Set.of("a", "d"));
+    Assertions.assertEquals(Set.of("b", "c", "d"), RDF4J.ancestors("a", sup));
+  }
 }

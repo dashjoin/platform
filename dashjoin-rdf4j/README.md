@@ -66,7 +66,8 @@ The RDF database can be configured via the following Quarkus config options. For
 * dashjoin.database.username: the username for the modes sesame and client
 * dashjoin.database.password: the password for the modes sesame and client
 * dashjoin.database.datasets: comma separated list of resources to load into the memory database: URLs or files in the upload folder, e.g. upload/my.ttl
-* dashjoin.database.ontologies: list of resources that comprise the ontology (default is to inspect the database)
+* dashjoin.database.ontologies: optional list of resources that define the ontology completely. By default, the ontology is read from the database, see [Ontology](#ontology)
+* dashjoin.database.hints: optional list of resources that add to the ontology in the database or correct it
 * dashjoin.database.language: optional language, e.g. en. New string values are tagged with it, and it is preferred when a property has values in several languages
 * dashjoin.database.namespaces: optional list of namespaces used to shorten class URIs, e.g. ex=http://example.org/,foaf=http://xmlns.com/foaf/0.1/
 
@@ -80,6 +81,46 @@ This loads the file my.ttl from the current folder into the memory database:
 
 ```
 docker run --name rdf4j -p 8082:8082 -v "$PWD":/deployments/upload -e DASHJOIN_DATABASE_DATASETS=upload/my.ttl dashjoin/rdf4j
+```
+
+## Ontology
+
+Classes become tables and properties become columns. There are three ways to define them:
+
+1. **From the database** (default): the driver reads the classes (`owl:Class`, `rdfs:Class`, `rdfs:subClassOf`) and properties
+(`rdfs:domain`, `rdfs:range`) in the database. Columns are inherited from the superclasses.
+In addition, up to 100 records per class are inspected to find the columns that are missing in the ontology and to detect whether a column has a single value or is a list.
+2. **From the database with hints**: `dashjoin.database.hints` lists RDF files or URLs with additional statements.
+They are not written to the database. A label, range, or cardinality in the hints replaces the one in the database, everything else is added.
+3. **From a file**: `dashjoin.database.ontologies` lists RDF files or URLs that define all tables and columns. The ontology and the records in the database are not inspected.
+
+This is an example for hints:
+
+```
+@prefix ex:   <http://example.org/> .
+@prefix owl:  <http://www.w3.org/2002/07/owl#> .
+@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+@prefix xsd:  <http://www.w3.org/2001/XMLSchema#> .
+
+ex:Person rdfs:label "People" .                  # table title
+ex:isbn   a owl:FunctionalProperty .             # single value (or owl:maxCardinality 1)
+ex:author owl:maxCardinality 100 .               # list (any number greater than 1)
+ex:name   rdfs:subPropertyOf rdfs:label .        # use as the record label
+ex:age    rdfs:domain ex:Person ; rdfs:range xsd:integer .   # additional column
+```
+
+```
+docker run --name rdf4j -p 8082:8082 -v "$PWD":/deployments/upload -e DASHJOIN_DATABASE_HINTS=upload/hints.ttl ... dashjoin/rdf4j
+```
+
+If neither the ontology nor the hints define the cardinality, the inspected records decide: a column has a single value if no record has several values.
+Links to classes that are not a table are shown as a plain URI.
+
+If the records of a class cannot be inspected, e.g. because the query takes too long, the driver logs a warning and uses the ontology and the hints only.
+Columns the ontology does not define are missing in this case, and those without a cardinality are lists. Use hints to complete the ontology, for instance with the record label:
+
+```
+rdfs:label rdfs:domain ex:Person, ex:Book ; rdfs:range xsd:string ; owl:maxCardinality 1 .
 ```
 
 ## Labels

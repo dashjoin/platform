@@ -26,6 +26,7 @@ import org.dashjoin.util.Escape;
 import org.dashjoin.util.Loader;
 import org.dashjoin.util.MapUtil;
 import org.dashjoin.util.Template;
+import org.eclipse.rdf4j.common.exception.RDF4JException;
 import org.eclipse.rdf4j.model.BNode;
 import org.eclipse.rdf4j.model.IRI;
 import org.eclipse.rdf4j.model.Literal;
@@ -57,6 +58,7 @@ import org.eclipse.rdf4j.sail.nativerdf.NativeStore;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import jakarta.ws.rs.core.Context;
 import jakarta.ws.rs.core.SecurityContext;
+import java.util.logging.Level;
 import java.util.logging.Logger;
 import java.util.stream.Collectors;
 
@@ -68,7 +70,32 @@ public class RDF4J extends AbstractDatabase {
 
   public List<String> datasets;
 
+  /**
+   * defines the ontology completely, the one in the database and its data are not inspected
+   */
   public List<String> ontologies;
+
+  /**
+   * statements that are added to the ontology in the database. A label, range, or cardinality
+   * defined here replaces the one in the database
+   */
+  public List<String> hints;
+
+  /**
+   * number of records per class that are inspected to detect columns and lists
+   */
+  static final int SAMPLE_SIZE = 100;
+
+  /**
+   * timeout per class in seconds
+   */
+  static final int SAMPLE_TIMEOUT = 30;
+
+  /**
+   * stop inspecting records if this many classes fail in a row, so that connecting does not take
+   * forever
+   */
+  static final int MAX_SAMPLE_FAILURES = 3;
 
   public String endpoint;
 
@@ -274,7 +301,9 @@ public class RDF4J extends AbstractDatabase {
 
   Value value(Table m, String key, Object o) {
     Property p = m.properties.get(key);
-    if (p != null && p.ref != null)
+    if (p != null && p.items != null)
+      p = p.items;
+    if (p != null && (p.ref != null || "uri".equals(p.format)))
       return iri(o);
     else
       return literal(o);
@@ -344,7 +373,8 @@ public class RDF4J extends AbstractDatabase {
   boolean updateTranslation(RepositoryConnection con, Table schema, IRI subject, String key,
       Object value) {
     Property p = schema.properties.get(key);
-    if (!(value instanceof String) || p == null || p.ref != null || "array".equals(p.type))
+    if (!(value instanceof String) || p == null || p.ref != null || "uri".equals(p.format)
+        || "array".equals(p.type))
       return false;
     List<Literal> literals = new ArrayList<>();
     try (RepositoryResult<Statement> i = con.getStatements(subject, iri(key), null)) {
@@ -660,193 +690,396 @@ public class RDF4J extends AbstractDatabase {
     try (RepositoryConnection con = _cp.getConnection()) {
 
       if (datasets != null && "memory".equals(mode))
-        for (String s : datasets) {
-          log.info("loading dataset " + s);
-          InputStream ddl = Loader.open(s);
-          RDFFormat format = Rio.getParserFormatForFileName(s).orElse(RDFFormat.RDFXML);
-          con.add(ddl, "", format);
-        }
+        load(con, datasets);
 
-      if (ontologies != null) {
-        log.info("loading ontologies from " + ontologies);
-        RDF4J tmp = new RDF4J() {
-          @Override
-          RepositoryConnection getConnection() {
-            return _cp.getConnection();
-          }
-        };
-        tmp.ID = ID;
-        tmp.mode = "memory";
-        tmp.datasets = this.ontologies;
-        tmp.language = language;
-        tmp.namespaces = namespaces;
-        return tmp.connectAndCollectMetadata();
+      Repository ontology = new SailRepository(new MemoryStore());
+      try (RepositoryConnection onto = ontology.getConnection()) {
+        if (ontologies != null) {
+          log.info("loading ontologies from " + ontologies);
+          load(onto, ontologies);
+        } else {
+          log.info("loading ontologies from database");
+          copyOntology(con, onto);
+        }
+        if (hints != null) {
+          log.info("loading hints from " + hints);
+          addHints(onto);
+        }
+        collectMetadata(onto, ontologies != null ? onto : con, meta);
+      } finally {
+        ontology.shutDown();
       }
-
-      // scan the ontology for property (domain and range info)
-      log.info("loading ontologies from database");
-      Map<IRI, Set<IRI>> type2props = new HashMap<>();
-      Map<IRI, Set<IRI>> prop2types = new HashMap<>();
-      for (IRI dr : new IRI[] {RDFS.DOMAIN, RDFS.RANGE}) {
-        Map<IRI, Set<IRI>> drs = dr == RDFS.DOMAIN ? type2props : prop2types;
-        try (RepositoryResult<Statement> d = con.getStatements(null, dr, null)) {
-          while (d.hasNext()) {
-            Statement i = d.next();
-            if (i.getSubject() instanceof IRI && i.getObject() instanceof IRI) {
-              IRI s = dr == RDFS.DOMAIN ? (IRI) i.getObject() : (IRI) i.getSubject();
-              IRI o = dr == RDFS.DOMAIN ? (IRI) i.getSubject() : (IRI) i.getObject();
-              Set<IRI> set = drs.get(s);
-              if (set == null) {
-                set = new HashSet<>();
-                drs.put(s, set);
-              }
-              set.add(o);
-            }
-          }
-        }
-      }
-
-      // remember subclass tree (no multiple inheritance)
-      Map<IRI, Set<IRI>> subclasses = new LinkedHashMap<>();
-
-      // scan the ontology for classes
-      for (IRI[] i : new IRI[][] {new IRI[] {RDF.TYPE, OWL.CLASS}, new IRI[] {RDF.TYPE, RDFS.CLASS},
-          new IRI[] {RDFS.SUBCLASSOF, null}})
-        try (RepositoryResult<Statement> types = con.getStatements(null, i[0], i[1])) {
-          while (types.hasNext()) {
-            Statement stmt = types.next();
-            Resource s = stmt.getSubject();
-            if (s instanceof IRI) {
-
-              if (stmt.getObject() instanceof IRI)
-                if (stmt.getPredicate().equals(RDFS.SUBCLASSOF)) {
-                  Set<IRI> set = subclasses.get(stmt.getObject());
-                  if (set == null) {
-                    set = new HashSet<>();
-                    subclasses.put((IRI) stmt.getObject(), set);
-                  }
-                  set.add((IRI) s);
-                }
-
-              Map<String, Object> table = new HashMap<>();
-              table.put("parent", ID);
-              table.put("name", s.stringValue());
-              table.put("ID", ID + "/" + Escape.encodeTableOrColumnName(s.stringValue()));
-              table.put("type", "object");
-              Map<String, Object> properties = new LinkedHashMap<>();
-              Map<String, Object> id = new HashMap<>();
-              id.put("pkpos", 0);
-              id.put("createOnly", true);
-              id.put("name", "ID");
-              id.put("type", "string");
-              id.put("format", "uri");
-              id.put("errorMessage", "Please enter a valid URI");
-              id.put("parent", table.get("ID"));
-              id.put("ID", table.get("ID") + "/ID");
-              properties.put("ID", id);
-              table.put("properties", properties);
-              table.put("required", Arrays.asList("ID"));
-              meta.put(s.stringValue(), table);
-
-              Set<IRI> props = type2props.get(s);
-              if (props != null)
-                for (IRI prop : props) {
-                  Set<IRI> ranges = prop2types.get(prop);
-                  if (ranges != null)
-                    if (ranges.size() == 1) {
-                      Integer maxcard = getMaxCardinality(prop);
-                      addProp("" + table.get("ID"), prop, properties, ranges.iterator().next(),
-                          maxcard == null || maxcard > 1);
-                    }
-                }
-            }
-          }
-        }
-
-      Set<IRI> roots = new HashSet<IRI>(subclasses.keySet());
-      for (Set<IRI> sub : subclasses.values())
-        roots.removeAll(sub);
-      for (IRI root : roots)
-        copyProps(root, subclasses, meta);
-
-      log.info("detected " + meta.size() + " classes");
-
-      // scan props using one sample
-      log.info("scannning data...");
-      for (Entry<String, Object> cls : meta.entrySet()) {
-        Map<String, Object> table = (Map<String, Object>) cls.getValue();
-        Map<String, Object> properties = (Map<String, Object>) table.get("properties");
-        // one query, since the sample can be a blank node which SPARQL endpoints cannot look up
-        TupleQuery sample = con.prepareTupleQuery("select ?p ?o where { ?s ?p ?o . "
-            + "{ select ?s where { ?s a <" + iri(cls.getKey()) + "> } limit 1 } }");
-        try (TupleQueryResult columns = sample.evaluate()) {
-
-          // list of detected props that will be added to / enhances the ontology
-          Map<IRI, ColType> cols = new LinkedHashMap<>();
-          while (columns.hasNext()) {
-            BindingSet column = columns.next();
-            IRI predicate = (IRI) column.getValue("p");
-            Value object = column.getValue("o");
-
-            if (predicate.equals(RDF.TYPE))
-              continue;
-
-            ColType col = cols.get(predicate);
-            String lang =
-                object instanceof Literal ? ((Literal) object).getLanguage().orElse("") : "";
-            if (col != null) {
-              // predicate appears again => must be array unless it is a translation
-              if (!col.languages.add(lang))
-                col.array = true;
-            } else {
-              col = new ColType();
-              col.languages.add(lang);
-              col.sample = object;
-              col.array = false;
-              cols.put(predicate, col);
-            }
-          }
-
-          for (Entry<IRI, ColType> e : cols.entrySet()) {
-            Map<String, Object> property =
-                (Map<String, Object>) properties.get(e.getKey().stringValue());
-            if (property == null) {
-              // prop is not yet in the ontology
-              Value value = e.getValue().sample;
-              if (value instanceof Literal)
-                addProp((String) table.get("ID"), e.getKey(), properties,
-                    ((Literal) value).getDatatype(), e.getValue().array);
-              else if (value instanceof IRI) {
-                IRI t = getType((IRI) value);
-                if (t != null)
-                  addProp((String) table.get("ID"), e.getKey(), properties, t,
-                      e.getValue().array);
-              }
-            } else {
-              // check cardinality
-              if (property.get("type").equals("array"))
-                if (!e.getValue().array) {
-                  // data suggests single value - retract array type
-                  Map<String, Object> items = (Map<String, Object>) property.remove("items");
-                  property.putAll(items);
-
-                  // change display props also - see addProp below
-                  // https://github.com/dashjoin/platform/issues/94
-                  property.remove("layout");
-                  if (property.remove("displayWith") != null)
-                    property.put("displayWith", "fkln");
-                }
-            }
-          }
-        }
-      }
-
-      setLabels(con, meta);
-      setTitles(con, meta);
-
-      log.info("done");
     }
     return meta;
+  }
+
+  void load(RepositoryConnection con, List<String> resources) throws Exception {
+    for (String s : resources) {
+      log.info("loading " + s);
+      try (InputStream in = Loader.open(s)) {
+        con.add(in, "", Rio.getParserFormatForFileName(s).orElse(RDFFormat.RDFXML));
+      }
+    }
+  }
+
+  /**
+   * copies the ontology to memory, since the database can be a remote endpoint where every lookup is
+   * a request
+   */
+  void copyOntology(RepositoryConnection con, RepositoryConnection onto) {
+    for (IRI[] i : new IRI[][] {{RDFS.DOMAIN, null}, {RDFS.RANGE, null}, {RDFS.SUBCLASSOF, null},
+        {RDFS.SUBPROPERTYOF, null}, {OWL.MAXCARDINALITY, null}, {RDF.TYPE, OWL.CLASS},
+        {RDF.TYPE, RDFS.CLASS}, {RDF.TYPE, OWL.FUNCTIONALPROPERTY}})
+      try (RepositoryResult<Statement> r = con.getStatements(null, i[0], i[1])) {
+        onto.add(r);
+      }
+    try (RepositoryResult<Namespace> i = con.getNamespaces()) {
+      while (i.hasNext()) {
+        Namespace ns = i.next();
+        onto.setNamespace(ns.getPrefix(), ns.getName());
+      }
+    }
+  }
+
+  /**
+   * a hint about the label, range, or cardinality replaces what the database says
+   */
+  void addHints(RepositoryConnection onto) throws Exception {
+    Repository repo = new SailRepository(new MemoryStore());
+    try (RepositoryConnection con = repo.getConnection()) {
+      load(con, hints);
+      try (RepositoryResult<Statement> i = con.getStatements(null, null, null)) {
+        while (i.hasNext()) {
+          Statement s = i.next();
+          if (s.getPredicate().equals(RDFS.RANGE) || s.getPredicate().equals(RDFS.LABEL))
+            onto.remove(s.getSubject(), s.getPredicate(), null);
+          if (s.getPredicate().equals(OWL.MAXCARDINALITY)
+              || s.getObject().equals(OWL.FUNCTIONALPROPERTY)) {
+            onto.remove(s.getSubject(), OWL.MAXCARDINALITY, null);
+            onto.remove(s.getSubject(), RDF.TYPE, OWL.FUNCTIONALPROPERTY);
+          }
+        }
+      }
+      try (RepositoryResult<Statement> i = con.getStatements(null, null, null)) {
+        onto.add(i);
+      }
+      try (RepositoryResult<Namespace> i = con.getNamespaces()) {
+        while (i.hasNext()) {
+          Namespace ns = i.next();
+          onto.setNamespace(ns.getPrefix(), ns.getName());
+        }
+      }
+    } finally {
+      repo.shutDown();
+    }
+  }
+
+  /**
+   * @param con the ontology
+   * @param data the records to sample
+   */
+  @SuppressWarnings("unchecked")
+  void collectMetadata(RepositoryConnection con, RepositoryConnection data,
+      Map<String, Object> meta) throws Exception {
+
+    // scan the ontology for property (domain and range info)
+    Map<IRI, Set<IRI>> type2props = new HashMap<>();
+    Map<IRI, Set<IRI>> prop2types = new HashMap<>();
+    for (IRI dr : new IRI[] {RDFS.DOMAIN, RDFS.RANGE}) {
+      Map<IRI, Set<IRI>> drs = dr == RDFS.DOMAIN ? type2props : prop2types;
+      try (RepositoryResult<Statement> d = con.getStatements(null, dr, null)) {
+        while (d.hasNext()) {
+          Statement i = d.next();
+          if (i.getSubject() instanceof IRI && i.getObject() instanceof IRI) {
+            IRI s = dr == RDFS.DOMAIN ? (IRI) i.getObject() : (IRI) i.getSubject();
+            IRI o = dr == RDFS.DOMAIN ? (IRI) i.getSubject() : (IRI) i.getObject();
+            Set<IRI> set = drs.get(s);
+            if (set == null) {
+              set = new HashSet<>();
+              drs.put(s, set);
+            }
+            set.add(o);
+          }
+        }
+      }
+    }
+
+    Map<String, Set<String>> superclasses = new HashMap<>();
+
+    // scan the ontology for classes
+    for (IRI[] i : new IRI[][] {new IRI[] {RDF.TYPE, OWL.CLASS}, new IRI[] {RDF.TYPE, RDFS.CLASS},
+        new IRI[] {RDFS.SUBCLASSOF, null}})
+      try (RepositoryResult<Statement> types = con.getStatements(null, i[0], i[1])) {
+        while (types.hasNext()) {
+          Statement stmt = types.next();
+          Resource s = stmt.getSubject();
+          if (s instanceof IRI) {
+
+            if (stmt.getObject() instanceof IRI)
+              if (stmt.getPredicate().equals(RDFS.SUBCLASSOF))
+                superclasses.computeIfAbsent(s.stringValue(), k -> new LinkedHashSet<>())
+                    .add(stmt.getObject().stringValue());
+
+            Map<String, Object> table = new HashMap<>();
+            table.put("parent", ID);
+            table.put("name", s.stringValue());
+            table.put("ID", ID + "/" + Escape.encodeTableOrColumnName(s.stringValue()));
+            table.put("type", "object");
+            Map<String, Object> properties = new LinkedHashMap<>();
+            Map<String, Object> id = new HashMap<>();
+            id.put("pkpos", 0);
+            id.put("createOnly", true);
+            id.put("name", "ID");
+            id.put("type", "string");
+            id.put("format", "uri");
+            id.put("errorMessage", "Please enter a valid URI");
+            id.put("parent", table.get("ID"));
+            id.put("ID", table.get("ID") + "/ID");
+            properties.put("ID", id);
+            table.put("properties", properties);
+            table.put("required", Arrays.asList("ID"));
+            meta.put(s.stringValue(), table);
+
+            Set<IRI> props = type2props.get(s);
+            if (props != null)
+              for (IRI prop : props) {
+                Set<IRI> ranges = prop2types.get(prop);
+                if (ranges != null)
+                  if (ranges.size() == 1) {
+                    Integer maxcard = getMaxCardinality(con, prop);
+                    addProp("" + table.get("ID"), prop, properties, ranges.iterator().next(),
+                        maxcard == null || maxcard > 1);
+                  }
+              }
+          }
+        }
+      }
+
+    for (String cls : meta.keySet())
+      inheritProps(cls, superclasses, meta);
+
+    log.info("detected " + meta.size() + " classes");
+
+    log.info("scanning data...");
+    int failures = 0;
+    for (Entry<String, Object> cls : meta.entrySet())
+      try {
+        sample(con, data, (Map<String, Object>) cls.getValue(), superclasses, meta);
+        failures = 0;
+      } catch (RDF4JException e) {
+        // e.g. a timeout: use what the ontology and the hints define
+        log.log(Level.WARNING, "cannot inspect the records of " + cls.getKey(), e);
+        if (++failures == MAX_SAMPLE_FAILURES) {
+          log.warning("giving up inspecting records, the ontology might be incomplete");
+          break;
+        }
+      }
+
+    removeUnknownRefs(meta);
+    if (ontologies == null)
+      copyLabels(data, con, meta);
+    setLabels(con, meta);
+    setTitles(con, meta);
+
+    log.info("done");
+  }
+
+  /**
+   * adds the properties of all superclasses, the closest ones first. Superclasses that are not in the
+   * ontology themselves are followed, too
+   */
+  @SuppressWarnings("unchecked")
+  void inheritProps(String cls, Map<String, Set<String>> superclasses, Map<String, Object> meta) {
+    Map<String, Object> table = (Map<String, Object>) meta.get(cls);
+    Map<String, Object> properties = (Map<String, Object>) table.get("properties");
+    for (String sup : ancestors(cls, superclasses)) {
+      Map<String, Object> suptable = (Map<String, Object>) meta.get(sup);
+      if (suptable != null)
+        for (Entry<String, Object> e : ((Map<String, Object>) suptable.get("properties"))
+            .entrySet())
+          if (!properties.containsKey(e.getKey())) {
+            Map<String, Object> p = new LinkedHashMap<>((Map<String, Object>) e.getValue());
+            // sampling can change the type of the items per class
+            if (p.get("items") != null)
+              p.put("items", new HashMap<>((Map<String, Object>) p.get("items")));
+            p.put("parent", table.get("ID"));
+            p.put("ID", table.get("ID") + "/" + Escape.encodeTableOrColumnName(e.getKey()));
+            properties.put(e.getKey(), p);
+          }
+    }
+  }
+
+  /**
+   * direct and indirect superclasses, the closest ones first
+   */
+  static Set<String> ancestors(String cls, Map<String, Set<String>> superclasses) {
+    Set<String> res = new LinkedHashSet<>();
+    List<String> todo = new ArrayList<>(superclasses.getOrDefault(cls, Set.of()));
+    for (int i = 0; i < todo.size(); i++)
+      if (!todo.get(i).equals(cls) && res.add(todo.get(i)))
+        todo.addAll(superclasses.getOrDefault(todo.get(i), Set.of()));
+    return res;
+  }
+
+  /**
+   * inspects some records of the class: adds the columns that are not in the ontology and detects
+   * whether a column is a list, unless the ontology defines it
+   */
+  @SuppressWarnings("unchecked")
+  void sample(RepositoryConnection onto, RepositoryConnection data, Map<String, Object> table,
+      Map<String, Set<String>> superclasses, Map<String, Object> meta) {
+
+    // one query, since a record can be a blank node which SPARQL endpoints cannot look up
+    TupleQuery query = data.prepareTupleQuery("select distinct ?s ?p ?o where { ?s ?p ?o . "
+        + "{ select distinct ?s where { ?s a <" + iri(table.get("name")) + "> } limit "
+        + SAMPLE_SIZE + " } }");
+    query.setMaxExecutionTime(SAMPLE_TIMEOUT);
+    Set<Value> records = new HashSet<>();
+    Map<IRI, ColType> cols = new LinkedHashMap<>();
+    try (TupleQueryResult i = query.evaluate()) {
+      while (i.hasNext()) {
+        BindingSet row = i.next();
+        records.add(row.getValue("s"));
+        IRI predicate = (IRI) row.getValue("p");
+        Value object = row.getValue("o");
+        if (predicate.equals(RDF.TYPE))
+          continue;
+        ColType col = cols.computeIfAbsent(predicate, k -> new ColType());
+        // prefer a value whose type can be determined
+        if (col.sample == null || col.sample instanceof BNode)
+          col.sample = object;
+        // predicate appears again => must be array unless it is a translation
+        String lang = object instanceof Literal ? ((Literal) object).getLanguage().orElse("") : "";
+        if (!col.languages.computeIfAbsent(row.getValue("s"), k -> new HashSet<>()).add(lang))
+          col.array = true;
+      }
+    }
+
+    Map<String, Object> properties = (Map<String, Object>) table.get("properties");
+    Map<Value, IRI> types = types(data, cols, properties, superclasses, meta);
+    for (Entry<IRI, ColType> e : cols.entrySet()) {
+      ColType col = e.getValue();
+      Integer maxcard = getMaxCardinality(onto, e.getKey());
+
+      // a single value needs some evidence: a wrong list is inconvenient, a wrong single value hides
+      // data
+      boolean single =
+          !col.array && (col.languages.size() > 1 || records.size() < SAMPLE_SIZE);
+
+      Map<String, Object> property =
+          (Map<String, Object>) properties.get(e.getKey().stringValue());
+      if (property == null) {
+        IRI type = null;
+        if (onto.hasStatement(e.getKey(), RDFS.RANGE, null, false))
+          try (RepositoryResult<Statement> r =
+              onto.getStatements(e.getKey(), RDFS.RANGE, null)) {
+            Value range = r.next().getObject();
+            // several ranges: use the data
+            if (range instanceof IRI && !r.hasNext())
+              type = (IRI) range;
+          }
+        if (type == null)
+          type = col.sample instanceof Literal ? ((Literal) col.sample).getDatatype()
+              : types.get(col.sample);
+        if (type != null)
+          addProp((String) table.get("ID"), e.getKey(), properties, type,
+              maxcard == null ? !single : maxcard > 1);
+      } else if (maxcard == null && single && "array".equals(property.get("type"))) {
+        // data suggests single value - retract array type
+        Map<String, Object> items = (Map<String, Object>) property.remove("items");
+        property.putAll(items);
+
+        // change display props also - see addProp below
+        // https://github.com/dashjoin/platform/issues/94
+        property.remove("layout");
+        if (property.remove("displayWith") != null)
+          property.put("displayWith", "fkln");
+      }
+    }
+  }
+
+  /**
+   * looks up the types of the sampled links in one query. If there are several, the most specific one
+   * in the ontology is used
+   */
+  Map<Value, IRI> types(RepositoryConnection data, Map<IRI, ColType> cols,
+      Map<String, Object> properties, Map<String, Set<String>> superclasses,
+      Map<String, Object> meta) {
+    Map<Value, IRI> res = new HashMap<>();
+    String iris = cols.entrySet().stream()
+        .filter(e -> !properties.containsKey(e.getKey().stringValue()))
+        .map(e -> e.getValue().sample).filter(v -> v instanceof IRI)
+        .map(v -> "<" + v.stringValue() + ">").distinct().collect(Collectors.joining(" "));
+    if (!iris.isEmpty())
+      try (TupleQueryResult i = data.prepareTupleQuery(
+          "select ?o ?t where { values ?o { " + iris + " } ?o a ?t }").evaluate()) {
+        while (i.hasNext()) {
+          BindingSet row = i.next();
+          if (row.getValue("t") instanceof IRI) {
+            IRI type = (IRI) row.getValue("t");
+            IRI old = res.get(row.getValue("o"));
+            if (old == null || meta.containsKey(type.stringValue())
+                && (!meta.containsKey(old.stringValue()) || ancestors(type.stringValue(),
+                    superclasses).contains(old.stringValue())))
+              res.put(row.getValue("o"), type);
+          }
+        }
+      }
+    // blank nodes: not supported by SPARQL endpoints
+    for (ColType col : cols.values())
+      if (col.sample instanceof BNode) {
+        IRI type = "client".equals(mode) ? null : getType(data, (BNode) col.sample);
+        if (type != null)
+          res.put(col.sample, type);
+      }
+    return res;
+  }
+
+  /**
+   * links to a class that is not a table (e.g. foaf:Document) are shown as a plain URI
+   */
+  @SuppressWarnings("unchecked")
+  void removeUnknownRefs(Map<String, Object> meta) {
+    Set<Object> ids = new HashSet<>();
+    for (Object t : meta.values())
+      ids.add(((Map<String, Object>) t).get("ID") + "/ID");
+    for (Object t : meta.values())
+      for (Object o : ((Map<String, Object>) ((Map<String, Object>) t).get("properties"))
+          .values()) {
+        Map<String, Object> p = (Map<String, Object>) o;
+        Map<String, Object> items =
+            p.get("items") == null ? p : (Map<String, Object>) p.get("items");
+        if (items.get("ref") != null && !ids.contains(items.get("ref"))) {
+          items.remove("ref");
+          p.remove("displayWith");
+          p.remove("layout");
+        }
+      }
+  }
+
+  /**
+   * copies the labels of all classes and properties that have none in the ontology yet
+   */
+  @SuppressWarnings("unchecked")
+  void copyLabels(RepositoryConnection data, RepositoryConnection onto,
+      Map<String, Object> meta) {
+    Set<String> uris = new LinkedHashSet<>(meta.keySet());
+    for (Object t : meta.values())
+      uris.addAll(((Map<String, Object>) ((Map<String, Object>) t).get("properties")).keySet());
+    uris.remove("ID");
+    uris.removeIf(u -> onto.hasStatement(iri(u), RDFS.LABEL, null, false));
+    List<String> list = new ArrayList<>(uris);
+    for (int from = 0; from < list.size(); from += 500) {
+      String values = list.subList(from, Math.min(from + 500, list.size())).stream()
+          .map(u -> "<" + iri(u) + ">").collect(Collectors.joining(" "));
+      try (TupleQueryResult i = data.prepareTupleQuery("select ?s ?l where { values ?s { "
+          + values + " } ?s <" + RDFS.LABEL + "> ?l }").evaluate()) {
+        while (i.hasNext()) {
+          BindingSet b = i.next();
+          onto.add((Resource) b.getValue("s"), RDFS.LABEL, b.getValue("l"));
+        }
+      }
+    }
   }
 
   /**
@@ -1041,36 +1274,12 @@ public class RDF4J extends AbstractDatabase {
   }
 
   static class ColType {
-    public Set<String> languages = new HashSet<>();
+    /**
+     * the languages of the values per record
+     */
+    public Map<Value, Set<String>> languages = new HashMap<>();
     public boolean array;
     public Value sample;
-  }
-
-  @SuppressWarnings("unchecked")
-  void copyProps(IRI cls, Map<IRI, Set<IRI>> subclasses, Map<String, Object> meta) {
-    if (subclasses.containsKey(cls))
-      for (IRI sub : subclasses.get(cls)) {
-        Map<String, Object> table = (Map<String, Object>) meta.get(cls.stringValue());
-        Map<String, Object> subtable = (Map<String, Object>) meta.get(sub.stringValue());
-        if (table == null || subtable == null)
-          continue;
-        Map<String, Object> properties = (Map<String, Object>) table.get("properties");
-        Map<String, Object> subproperties = (Map<String, Object>) subtable.get("properties");
-
-        Set<String> p = new HashSet<>(properties.keySet());
-        p.removeAll(subproperties.keySet());
-
-        for (String add : p) {
-          Map<String, Object> map = new LinkedHashMap<>((Map<String, Object>) properties.get(add));
-          map.put("name", add);
-          map.put("parent", ID + "/" + Escape.encodeTableOrColumnName(sub.stringValue()));
-          map.put("ID", ID + "/" + Escape.encodeTableOrColumnName(sub.stringValue()) + "/"
-              + Escape.encodeTableOrColumnName(add));
-          subproperties.put(add, map);
-        }
-
-        copyProps(sub, subclasses, meta);
-      }
   }
 
   public IRI getType(Resource iri) {
@@ -1080,34 +1289,39 @@ public class RDF4J extends AbstractDatabase {
       return null;
 
     try (RepositoryConnection con = getConnection()) {
-      try (RepositoryResult<Statement> out = con.getStatements(iri, RDF.TYPE, null)) {
-        IRI fallback = null;
-        while (out.hasNext()) {
-          Value s = out.next().getObject();
-          if (s instanceof IRI) {
-            if (fallback == null)
-              fallback = (IRI) s;
-            String table = string((IRI) s);
-            if (tables != null && tables.containsKey(table))
-              return (IRI) s;
-          }
-        }
-        return fallback;
-      }
+      return getType(con, iri);
     }
   }
 
-  public Integer getMaxCardinality(Resource iri) {
-    try (RepositoryConnection con = getConnection()) {
-      try (RepositoryResult<Statement> out = con.getStatements(iri, OWL.MAXCARDINALITY, null)) {
-        while (out.hasNext()) {
-          Value s = out.next().getObject();
-          if (s instanceof Literal)
-            return ((Literal) s).intValue();
+  IRI getType(RepositoryConnection con, Resource iri) {
+    try (RepositoryResult<Statement> out = con.getStatements(iri, RDF.TYPE, null)) {
+      IRI fallback = null;
+      while (out.hasNext()) {
+        Value s = out.next().getObject();
+        if (s instanceof IRI) {
+          if (fallback == null)
+            fallback = (IRI) s;
+          String table = string((IRI) s);
+          if (tables != null && tables.containsKey(table))
+            return (IRI) s;
         }
       }
+      return fallback;
     }
-    return null;
+  }
+
+  /**
+   * the maximum number of values defined in the ontology, null if there is none
+   */
+  Integer getMaxCardinality(RepositoryConnection onto, Resource iri) {
+    try (RepositoryResult<Statement> out = onto.getStatements(iri, OWL.MAXCARDINALITY, null)) {
+      while (out.hasNext()) {
+        Value s = out.next().getObject();
+        if (s instanceof Literal)
+          return ((Literal) s).intValue();
+      }
+    }
+    return onto.hasStatement(iri, RDF.TYPE, OWL.FUNCTIONALPROPERTY, false) ? 1 : null;
   }
 
   /**

@@ -1,0 +1,8 @@
+@prefix ex:   <http://ex.org/> .
+@prefix owl:  <http://www.w3.org/2002/07/owl#> .
+@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+@prefix xsd:  <http://www.w3.org/2001/XMLSchema#> .
+
+ex:name rdfs:domain ex:Book ; rdfs:range xsd:string ; owl:maxCardinality 1 ;
+        rdfs:subPropertyOf rdfs:label .
+ex:year owl:maxCardinality 1 .

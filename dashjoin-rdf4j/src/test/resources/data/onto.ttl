@@ -1,0 +1,23 @@
+@prefix ex:   <http://ex.org/> .
+@prefix foaf: <http://xmlns.com/foaf/0.1/> .
+@prefix owl:  <http://www.w3.org/2002/07/owl#> .
+@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+@prefix schema: <https://schema.org/> .
+@prefix xsd:  <http://www.w3.org/2001/XMLSchema#> .
+
+# schema:Thing and schema:Book are not declared here
+ex:Entity a owl:Class ; rdfs:subClassOf schema:Thing .
+ex:Agent a owl:Class ; rdfs:subClassOf ex:Entity .
+ex:Person a owl:Class ; rdfs:subClassOf ex:Agent ; rdfs:label "Person" .
+ex:Book a owl:Class ; rdfs:subClassOf ex:Entity, schema:Book .
+
+ex:homepage rdfs:domain ex:Entity ; rdfs:range foaf:Document .
+ex:nick rdfs:domain ex:Agent ; rdfs:range xsd:string .
+ex:author rdfs:domain ex:Book ; rdfs:range ex:Agent ; rdfs:label "author" .
+ex:isbn a owl:FunctionalProperty ; rdfs:domain ex:Book ; rdfs:range xsd:string .
+ex:year rdfs:domain ex:Book ; rdfs:range xsd:gYear .
+
+ex:p1 a ex:Agent, ex:Person ; ex:name "Joe" ; ex:homepage <http://joe.org/> .
+ex:p2 a ex:Agent, ex:Person ; ex:name "Ann" .
+ex:b1 a ex:Book ; ex:name "One" ; ex:author ex:p1 ; ex:year "2001"^^xsd:gYear ; ex:editor ex:p1 .
+ex:b2 a ex:Book ; ex:name "Two" ; ex:author ex:p1, ex:p2 ; ex:year "2002"^^xsd:gYear .

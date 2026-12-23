@@ -8,6 +8,7 @@ import java.net.URLDecoder;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Map;
+import org.dashjoin.model.Property;
 import org.dashjoin.model.Table;
 import org.dashjoin.util.MapUtil;
 import org.eclipse.rdf4j.query.GraphQuery;
@@ -38,6 +39,8 @@ public class SparqlClientTest {
 
   HttpServer server;
 
+  boolean failSampling;
+
   @BeforeEach
   public void start() throws Exception {
     repo = new SailRepository(new MemoryStore());
@@ -64,6 +67,10 @@ public class SparqlClientTest {
       for (String p : params.split("&"))
         if (p.startsWith("query="))
           text = URLDecoder.decode(p.substring("query=".length()), StandardCharsets.UTF_8);
+      if (failSampling && text.contains("limit " + RDF4J.SAMPLE_SIZE)) {
+        x.sendResponseHeaders(500, -1);
+        return;
+      }
       Query query = con.prepareQuery(text);
       ByteArrayOutputStream out = new ByteArrayOutputStream();
       if (query instanceof TupleQuery) {
@@ -78,6 +85,43 @@ public class SparqlClientTest {
     } catch (Exception e) {
       throw new RuntimeException(e);
     }
+  }
+
+  @Test
+  public void testSamplingFails() throws Exception {
+    failSampling = true;
+    try (RepositoryConnection con = repo.getConnection();
+        InputStream in = getClass().getResourceAsStream("/data/onto.ttl")) {
+      con.add(in, "", RDFFormat.TURTLE);
+    }
+    RDF4J db = new RDF4J();
+    db.ID = "dj/meta";
+    db.mode = "client";
+    db.endpoint = "http://localhost:" + server.getAddress().getPort() + "/sparql";
+    try {
+      // the ontology is used
+      Map<String, Table> tables = tables(db);
+      Map<String, Property> book = tables.get("http://ex.org/Book").properties;
+      Assertions.assertEquals("array", book.get("http://ex.org/year").type);
+      Assertions.assertEquals("string", book.get("http://ex.org/isbn").type);
+      Assertions.assertNull(book.get("http://ex.org/name"));
+      Assertions.assertNull(tables.get("http://ex.org/Book").djLabel);
+
+      // the hints complete it
+      db.hints = List.of("/data/complete.ttl");
+      tables = tables(db);
+      book = tables.get("http://ex.org/Book").properties;
+      Assertions.assertEquals("integer", book.get("http://ex.org/year").type);
+      Assertions.assertEquals("string", book.get("http://ex.org/name").type);
+      Assertions.assertEquals("${http://ex.org/name}", tables.get("http://ex.org/Book").djLabel);
+    } finally {
+      db.close();
+    }
+  }
+
+  Map<String, Table> tables(RDF4J db) throws Exception {
+    return new ObjectMapper().convertValue(db.connectAndCollectMetadata(),
+        new TypeReference<Map<String, Table>>() {});
   }
 
   @Test

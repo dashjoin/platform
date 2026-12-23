@@ -1,3 +1,4 @@
+<http://ex.org/PRJ> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <http://www.w3.org/2000/01/rdf-schema#Class> .
 <http://ex.org/PERSON> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <http://www.w3.org/2000/01/rdf-schema#Class> .
 
 <http://ex.org/EMP> <http://www.w3.org/2000/01/rdf-schema#subClassOf> <http://ex.org/PERSON> .
