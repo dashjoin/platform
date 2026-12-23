@@ -632,46 +632,36 @@ $synonym({"LevenshteinDistance": 1}, ["apple"], ["apples", "appl"])
 
 ## Document to Text
 
-In order to include PDF and Word documents into your AI / ML and Low Code processes, it is crucial to be able to convert these assets into plain text. This functionality is available in the Dashjoin NLP container. You can run it as follows (use a different port if you are using Dashjoin Studio):
+In order to include PDF and Word documents into your AI / ML and Low Code processes, it is crucial to be able to convert these assets into plain text.
+This functionality is available in the [Dashjoin AI Assistant](#dashjoin-ai-assistant--large-language-model) container (dashjoin/aia).
+The conversion does not add the document to the knowledge base.
+
+You can upload a file to the conversion service as follows:
 
 ```shell
-docker run -p 8081:8081 dashjoin/nlp
+curl -u admin:djdjdj -X 'POST' \
+  'http://localhost:8001/v1/documents/uploadtext' \
+  -F 'file=@test.pdf' \
+  -F 'document={}'
 ```
 
-The container offers a conversion service that can be called as follows:
-
-```shell
-curl -X 'POST' \
-  'http://localhost:8081/function/run/doc2text' \
-  -H 'accept: application/json' \
-  -H 'Content-Type: application/json' \
-  -d '"https://pdfobject.com/pdf/sample.pdf"'
-```
-
-This example passes a URL to a PDF document. In turn, the extracted text is returned.
-
-If the document is not available directly via a public URL, you can obtain it via some other means and pass it via a [data URL](https://developer.mozilla.org/en-US/docs/Web/URI/Schemes/data) as follows:
-
-```shell
-curl -X 'POST' \
-  'http://localhost:8081/function/run/doc2text' \
-  -H 'accept: application/json' \
-  -H 'Content-Type: application/json' \
-  -d '"data:text/html;base64,PGh0bWw+PHA+bXkgdGl0bGU8L3A+PC9odG1sPg=="'
-```
-
-Note that the data URL has the prefix data:text/html;base64, - use the MIME type matching your document (e.g. data:application/pdf;base64, for PDFs).
-The following data is a base 64 encoded HTML page.
+The extracted text is returned. The file format is determined by the file name extension.
+PDF, Word (docx), PowerPoint (pptx), Excel (xlsx), Markdown, and email (eml, msg) files are supported.
+Any other file is treated as plain text. An HTML page, for instance, is returned including its tags.
 
 In order to send a document from your upload folder, you can use the following JSONata code:
 
 ```
-$curl("POST", "http://localhost:8081/function/run/doc2text", "data:application/pdf;base64," & $openText("file:upload/test.pdf", "BASE_64"))
+$curl("POST", "http://aia:8001/v1/documents/text", {
+  "filename": "test.pdf",
+  "content_type": "base64",
+  "content": $openText("file:upload/test.pdf", "BASE_64")
+}, {"Authorization": "aia-login"})
 ```
 
-The document is loaded via the openText function using base64 encoding. The data URL prefix is appended and fed into the curl command.
+The document is loaded via the openText function using base64 encoding. "aia-login" is the name of a credential set defined in functions
+that contains the username and password of the AI Assistant's admin user.
 
-Note that the curl call is executed by the platform backend. The URL localhost:8081 only works if the platform runs directly on the host.
-If the platform runs in a container, localhost refers to the platform container itself. In this case, use the service name
-of the NLP container (e.g. http://nlp:8081 if both containers are part of the same Docker Compose setup) or
-http://host.docker.internal:8081 if the NLP container is started separately on the host.
+Note that the curl call is executed by the platform backend. The URL http://aia:8001 works if both containers are part of the same
+Docker Compose setup. Use http://localhost:8001 if the platform runs directly on the host, or
+http://host.docker.internal:8001 if the platform runs in a container and AI Assistant is started separately on the host.
