@@ -1317,14 +1317,43 @@ CODE: {
 }
 
 TITLE: login configuration
-DESCRIPTION: Login configuration for ACME Corp. App with a specific login screen background image. Users can choose between the 'de' and 'en' locales. The default is the browser locale.
+DESCRIPTION: Login configuration for ACME Corp. App. The login page is a layout with a welcome text and a sign-in form. Users can choose between the 'de' and 'en' locales. The default is the browser locale.
 FILE: assets/logincfg.json
 LANGUAGE: json
 CODE: {
-  "signInTabText" : "ACME Corp. App",
   "defaultLocale" : "browser",
   "locales" : [ "en", "de" ],
-  "backgroundImage" : "https://example.org/logo.jpg"
+  "layout" : {
+    "widget" : "page",
+    "children" : [ {
+      "widget" : "markdown",
+      "class" : "md:col-span-7",
+      "markdown" : "## Welcome to the ACME Corp. App"
+    }, {
+      "widget" : "button",
+      "title" : "Sign in",
+      "class" : "md:col-span-5",
+      "text" : "dj.signIn",
+      "schema" : {
+        "type" : "object",
+        "required" : [ "username", "password" ],
+        "properties" : {
+          "username" : {
+            "type" : "string",
+            "title" : "dj.user",
+            "autocomplete" : "username"
+          },
+          "password" : {
+            "type" : "string",
+            "title" : "dj.password",
+            "writeOnly" : true,
+            "autocomplete" : "current-password"
+          }
+        }
+      },
+      "onClick" : "$login(form.username, form.password)"
+    } ]
+  }
 }
 
 TITLE: sidenav-open
@@ -1563,7 +1592,7 @@ FILE: model/dj-config/label-columns.json
 LANGUAGE: json
 CODE: {
   "ID" : "label-columns",
-  "list" : [ "name", "title", "label" ]
+  "list" : [ "name", "title", "label", "reference" ]
 }
 
 TITLE: confirm
@@ -1752,7 +1781,7 @@ CODE: $all('sqlite', 'REQUESTS')
 TITLE: all
 DESCRIPTION: get the first ten records of the REQUESTS table in the database 'sqlite', sort by 'ID', descending=true, with the filter customer='ALFKI'
 LANGUAGE: jsonata
-CODE: $all('sqlite', 'REQUESTS', 1, 10, 'ID', true, {'customer':'ALFKI'})
+CODE: $all('sqlite', 'REQUESTS', 0, 10, 'ID', true, {'customer':'ALFKI'})
 
 TITLE: read
 DESCRIPTION: read the records with primary key 7 from table 'REQUESTS' in database 'sqlite'
@@ -1862,12 +1891,12 @@ CODE: $ls('file:upload')
 TITLE: streamJson
 DESCRIPTION: open file:upload/test.json, locate the array at the JSON Pointer /data and stream the array items into the ETL queue from the foreach expression
 LANGUAGE: jsonata
-CODE: $streamJson(''file:upload/test.json, '/data')
+CODE: $streamJson('file:upload/test.json', '/data')
 
 TITLE: streamXml
 DESCRIPTION: open file:upload/test.xml, locate the array at the JSON Pointer /data and stream the array items into the ETL queue from the foreach expression
 LANGUAGE: jsonata
-CODE: $streamJson(''file:upload/test.xml, '/data')
+CODE: $streamXml('file:upload/test.xml', '/data')
 
 TITLE: streamCsv
 DESCRIPTION: open semi-colon delimited file file:upload/test.csv and stream the records into the ETL queue from the foreach expression

@@ -25,6 +25,17 @@ curl -H "Authorization: Bearer ..." https://demo.my.dashjoin.com/rest/manage/ver
 The easiest way to obtain a bearer token is to login using a browser and copying the token via the browser development tools.
 Depending on your OpenID provider, a bearer token can also be obtained via a separate login call.
 
+JavaScript that runs in the app itself (e.g. in an HTML widget) uses the browser's session cookie, which is sent automatically.
+Such requests must include the CSRF token, otherwise the platform answers with HTTP 403:
+
+```javascript
+fetch('/rest/expression', {
+  method: 'POST',
+  headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': localStorage.getItem('dj-csrf-token') },
+  body: JSON.stringify({ expression: '$djVersion()' })
+})
+```
+
 In addition to the API, it is possible to create custom function and database microservices and use them via the RestJson function and
 RemoteDatabase clients. For more information, please refer to the [dashjoin-sdk](https://github.com/dashjoin/platform/tree/master/dashjoin-sdk) module documentation.
 

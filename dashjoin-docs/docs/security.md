@@ -101,7 +101,7 @@ Row-level security is applied to the entire dashjoin platform automatically, exc
 If a query involves a table that has row-level security defined, the query must have a parameter that is set accordingly. We show two examples for the tables defined above. A query on the item table might look as follows:
 
 * query: select * from item where owner = ${tenant}
-* query parameter expression: { "tenant": user }
+* query parameter expression: { "tenant": email }
 
 The role mappings on the customer are translated to a JSONata expression:
 
@@ -109,10 +109,18 @@ The role mappings on the customer are translated to a JSONata expression:
 * query parameter expression: { "tenant": "sales-south" in roles ? "south" : ("sales-north" in roles ? "north") }
 
 When using queries, there is no guarantee that the client sends the correct user information.
-Rather than using { "tenant": user }, where "user" is the current user's email address, the client
+Rather than using { "tenant": email }, where "email" is the current user's email address (for local users, the user name followed by @localhost), the client
 could also send { "tenant": "other@example.org" } to spy on another user.
 To prevent this, use the parameter name "_dj_email". This parameter is set from the caller's security context by the backend,
-overriding any other parameter value sent from the client.
+overriding any other parameter value sent from the client. No query parameter expression is needed:
+
+* query: select * from item where owner = ${_dj_email}
+
+Likewise, the client could send any region in the second example. There is no such parameter for roles.
+To protect this data, define one query per role with the value fixed in the query, and allow only this role to run it:
+
+* query for role sales-south: select * from customer where region = 'south'
+* query for role sales-north: select * from customer where region = 'north'
 
 ### User Dashboard
 

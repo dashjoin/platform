@@ -194,7 +194,8 @@ Allows saving an expression on the server. When run, we evaluate / apply the exp
 Configuration
 
 * expression: The expression to save and run when invoked
-* parameters: optional JSON Schema describing the objects expected by the function
+* parameters: optional description of the object expected by the function, used by AI tools and the OpenAPI spec. This is a map of parameter names to
+  type, description, and required (not a JSON Schema), e.g. `{"x": {"type": "number", "description": "first number", "required": true}}`
 * runas: optional role the expression runs as (see [Running Invoke Functions as a Role](concepts.md#running-invoke-functions-as-a-role))
 
 Invocation parameter
@@ -718,3 +719,13 @@ The next example uses the [cron](https://quarkus.io/guides/scheduler-reference#c
     ]
 }
 ```
+
+Schedules are read when the platform starts. After adding or changing every or cron, restart the platform or call this API as an admin.
+It returns the next execution time of each scheduled function, or the cron syntax error:
+
+```bash
+curl -u admin:djdjdj http://localhost:8080/rest/manage/resetSchedule
+```
+
+By default, each run of an ETL writes its start, end, and status into the function's record, i.e. into a file in model/dj-function that is under version control.
+Set "logStatusOnly": true on ETLs that run often to write this information to the platform log only.

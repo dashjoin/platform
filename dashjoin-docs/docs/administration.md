@@ -23,6 +23,7 @@ It is the only configuration that can be read before the user is logged in. The 
     "i18n": { ... },                         // texts and translations for the login page and the legal notice (see the I18N section)
     "openIdConfigs": [],                     // OpenID provider configurations such as Entra ID, Okta, Keycloak, etc. (see below)
     "emailLoginEnabled": false,              // without a layout: show the user / password form even if OpenID providers are configured - this can also be enabled by adding "?admin" to the login URL
+    "autoLogin": { "timeout": 2000 },        // sign in with a provider without a click (see below)
     "favicon": "/assets/images/favicon.svg", // the browser tab's icon (default: the Dashjoin icon)
     "legalLayout": { ... }                   // the legal notice (cookie banner) as a widget layout, false for none (see the I18N section)
 }
@@ -126,6 +127,22 @@ Either way, the result is the platform's session, and the app continues on the p
 Signing out also ends the session at the provider.
 
 Without a layout, the login page shows a button for every provider. The user / password form is only shown if emailLoginEnabled is true, or if the URL has "?admin" (to allow a local admin to log in if the OpenID login fails).
+
+### Signing in Automatically
+
+If users only sign in via a provider, the login page can start this without a click. The key autoLogin in logincfg.json defines:
+
+* timeout: milliseconds to wait before signing in (0: right away)
+* target: the provider: {"key": 1} is the position in openIdConfigs (starting with 0), {"provider": "Company SSO"} is the name of the provider.
+  Without target, the first entry of openIdConfigs is used
+
+```json
+{
+    "autoLogin": { "timeout": 2000, "target": { "provider": "Company SSO" } }
+}
+```
+
+If the URL has "?admin", the login page does not sign in automatically, so a local admin can still log in.
 
 ### Creating and Assigning Application Roles
 
@@ -297,7 +314,7 @@ and in the properties field, enter "homepage" and your desired page, e.g. /page/
 
 The customizations can also be applied to an individual OpenID user only via the tenant users table.
 If you'd like to change the homepage for user joe@example.org, navigate to
-/config/tenantusers/joe%40example.org and again use the properties field.
+/resource/config/tenantusers/joe%40example.org and again use the properties field.
 
 ### Theme
 
@@ -411,4 +428,4 @@ You can change this text via the key dj.sessionReplaced in the i18n section of
 The sessions are tracked in the table user within the config database (field sessions).
 Only a hash of each session ID is stored, along with the creation time and the browser's user agent.
 Users that logged in before the feature was enabled are not affected until they log in again.
-The local admin user is never restricted. To turn the feature off, remove the map from the single-session entry.
+The local admin user is never restricted. To turn the feature off, remove the json value from the single-session entry.

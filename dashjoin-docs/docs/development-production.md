@@ -48,12 +48,15 @@ The app contains the following folders:
   * dj-config: Contains any system configuration
   * dj-database: All connected databases and any table and record page layouts. If a database JSON file is open in the editor, you can test connecting to it via the "Connect to this database" button at the top of the file
   * dj-function: All functions defined on the functions page. Also offers the ability to "Run this function". Note that passing parameters to the function is not supported. You can use the JSONata notebook for this.
+  * dj-library: All functions of the [JSONata function library](concepts.md#jsonata-function-library) along with their unit tests
   * dj-query-catalog: All queries in the catalog. Offers the "Run this query" and "Run this query metadata" commands. Note that passing query parameters is not supported. You can use the JSONata notebook for this.
   * dj-role: All roles defined in the system
   * page: All app dashboard pages. Offers the "Open this page in the browser" button.
   * tenantusers: All tenant users
   * widget: Custom widgets: reusable layouts, React widgets (a JSON file plus a .tsx file with the source), and the app frame (toolbar, sidebar, header)
 * upload: this folder can contain files that can be accessed from JSONata functions like openJson("file:upload/...")
+* test: frontend tests (see [Testing](#testing))
+* widgets: the sources of pre-built widgets (see [Pre-built Widgets with npm Packages](#pre-built-widgets-with-npm-packages))
 
 ### Source Control
 
@@ -393,12 +396,13 @@ test.json:
 ```
 
 You can use this mechanism anytime when you're editing the files manually.
-When making changes via the platform, by default, only the query strings of
-the query catalog are externalized.
+When making changes via the platform, by default, every string that contains a line break is externalized.
 
-This is controlled by the "externalize-config-strings" setting.
-If you'd like to also externalize widget markdown for instance, simply add "page: markdown" to "externalize-config-strings".
-This specifies the table and the (possibly nested) key containing the string to be externalized.
+This is controlled by the "externalize-config-strings" setting. It is a list of entries of the form "table: key", where
+key is the (possibly nested) key containing the string, and * stands for all tables or for all strings with a line break.
+The default is "\*: \*". To externalize only the queries of the query catalog and widget markdown on pages, for instance,
+replace it with the entries "dj-query-catalog: query" and "page: markdown". A key that is listed by name is always externalized,
+even if the string has a single line only.
 
 ## Deploying an App to Production
 

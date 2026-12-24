@@ -323,7 +323,7 @@ Sample output:
 ### all
 get the first ten records of the REQUESTS table in the database 'sqlite', sort by 'ID', descending=true, with the filter customer='ALFKI'
 ```
-$all('sqlite', 'REQUESTS', 1, 10, 'ID', true, {'customer':'ALFKI'})
+$all('sqlite', 'REQUESTS', 0, 10, 'ID', true, {'customer':'ALFKI'})
 ```
 Sample output: 
 ```json
@@ -1122,7 +1122,7 @@ null
 ### streamJson
 open file:upload/test.json, locate the array at the JSON Pointer /data and stream the array items into the ETL queue from the foreach expression
 ```
-$streamJson(''file:upload/test.json, '/data')
+$streamJson('file:upload/test.json', '/data')
 ```
 Sample output: 
 ```json
@@ -1131,7 +1131,7 @@ null
 ### streamXml
 open file:upload/test.xml, locate the array at the JSON Pointer /data and stream the array items into the ETL queue from the foreach expression
 ```
-$streamJson(''file:upload/test.xml, '/data')
+$streamXml('file:upload/test.xml', '/data')
 ```
 Sample output: 
 ```json

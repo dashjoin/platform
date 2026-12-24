@@ -316,13 +316,42 @@ Configures an AI application with system prompt, tools, and RAG
 ```
 ## Configuration
 ### login configuration
-Login configuration for ACME Corp. App with a specific login screen background image. Users can choose between the 'de' and 'en' locales. The default is the browser locale.
+Login configuration for ACME Corp. App. The login page is a layout with a welcome text and a sign-in form. Users can choose between the 'de' and 'en' locales. The default is the browser locale.
 ```json
 {
-  "signInTabText" : "ACME Corp. App",
   "defaultLocale" : "browser",
   "locales" : [ "en", "de" ],
-  "backgroundImage" : "https://example.org/logo.jpg"
+  "layout" : {
+    "widget" : "page",
+    "children" : [ {
+      "widget" : "markdown",
+      "class" : "md:col-span-7",
+      "markdown" : "## Welcome to the ACME Corp. App"
+    }, {
+      "widget" : "button",
+      "title" : "Sign in",
+      "class" : "md:col-span-5",
+      "text" : "dj.signIn",
+      "schema" : {
+        "type" : "object",
+        "required" : [ "username", "password" ],
+        "properties" : {
+          "username" : {
+            "type" : "string",
+            "title" : "dj.user",
+            "autocomplete" : "username"
+          },
+          "password" : {
+            "type" : "string",
+            "title" : "dj.password",
+            "writeOnly" : true,
+            "autocomplete" : "current-password"
+          }
+        }
+      },
+      "onClick" : "$login(form.username, form.password)"
+    } ]
+  }
 }
 ```
 ### sidenav-open
@@ -537,6 +566,6 @@ the record label of tables without dj-label: the first of these columns the tabl
 ```json
 {
   "ID" : "label-columns",
-  "list" : [ "name", "title", "label" ]
+  "list" : [ "name", "title", "label", "reference" ]
 }
 ```

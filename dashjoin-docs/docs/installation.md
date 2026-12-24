@@ -187,8 +187,9 @@ docker compose down
 
 ### Volumes
 
-In your working directory, you will find a folder called "volumes". It contains the persistent volumes for the dashjoin, aia, and postgres containers.
-Note that the data is retained even after "docker compose down" is run. 
+In your working directory, you will find a folder called "volumes". It contains the persistent volumes for the dashjoin and aia containers.
+The postgres container keeps its data in the named Docker volume "postgres" (see docker volume ls).
+Note that the data is retained even after "docker compose down" is run. However, "docker compose down -v" deletes the postgres volume.
 
 ### Docker MCP
 

@@ -90,11 +90,3 @@ Saving a record is no longer undoable for a few seconds (the edit widget's mutat
 
 * activity-status is ignored
 * input, layout-switch, and spreadsheet are no longer supported. Use a form schema, the layout-edit-switch widget, and a React widget respectively
-
-### Not Available Yet
-
-The following features of earlier versions are not available in 8.0 yet:
-
-* loading assets/extensions/main.js (see [Adding Custom JavaScript](development-production.md#adding-custom-javascript))
-* autoLogin in logincfg.json
-* downloading a file from an expression, and scrolling to a widget via $navigate({id})
