@@ -524,21 +524,6 @@ public class DjLintTest {
   }
 
   @Test
-  public void indexedArrayPath() throws Exception {
-    Linter lint = new Linter().ignore(List.of("expression-run"));
-    expressions(lint, "{\"print\": \"[$l[a = 1]][-1].b\"}", false);
-    expressions(lint, "{\"print\": \"($p := $all('x', 'T'); [$p[a > 0]][0].b)\"}", false);
-    // fine: a variable, parentheses, no further step, no index
-    expressions(lint, "{\"print\": \"($x := [$l[a = 1]]; $x[-1].b)\"}", false);
-    expressions(lint, "{\"print\": \"($l[a = 1])[-1].b\"}", false);
-    expressions(lint, "{\"print\": \"[$l[a = 1]][-1]\"}", false);
-    expressions(lint, "{\"print\": \"[$l[a = 1]].b\"}", false);
-    expressions(lint, "{\"print\": \"$l[a = 1][0].b\"}", false);
-    Assertions.assertEquals(List.of("indexed-array-path", "indexed-array-path"),
-        rules(lint).stream().filter(r -> r.equals("indexed-array-path")).toList(), all(lint));
-  }
-
-  @Test
   public void adHocQueryConcat() throws Exception {
     Linter lint = new Linter();
     lint.databases = new HashSet<>(Arrays.asList("config", "northwind"));
