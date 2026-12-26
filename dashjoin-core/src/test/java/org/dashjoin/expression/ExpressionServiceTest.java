@@ -201,6 +201,19 @@ public class ExpressionServiceTest {
         "$all(\"junit\", \"EMP\", null , null, null, null, {\"ID\":1})", null, false));
   }
 
+  /**
+   * signature errors of functions without a name keep the original error
+   */
+  @Test
+  public void testErrorUnnamedFunction() throws Exception {
+    SecurityContext sc = Mockito.mock(SecurityContext.class);
+    Mockito.when(sc.isUserInRole(ArgumentMatchers.anyString())).thenReturn(true);
+    for (String e : new String[] {"'a' ~> $read", "(function($x)<n:n>{$x})('a')"}) {
+      JException ex = Assertions.assertThrows(JException.class, () -> s.resolve(sc, e, null));
+      Assertions.assertEquals("T0410", ex.getError());
+    }
+  }
+
   @Test
   public void testError() throws Exception {
     SecurityContext sc = Mockito.mock(SecurityContext.class);

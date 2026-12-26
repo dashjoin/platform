@@ -269,7 +269,7 @@ public class ExpressionService {
           for (org.dashjoin.function.Function f : ServiceLoader
               .load(org.dashjoin.function.Function.class))
             if (!(f instanceof AbstractConfigurableFunction))
-              if (je.getExpected().equals(f.getID()))
+              if (f.getID().equals(je.getExpected()))
                 if (f.getHelp() != null)
                   throw new JsonataException(f.getHelp(), je.getLocation());
         }
